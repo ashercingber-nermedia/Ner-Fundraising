@@ -6,6 +6,7 @@ import {
   sendReceipt, setupReaderSubscription, stripeFor, stripeInterval, stripeMetadata,
 } from "./core.ts";
 import { handleWebhook } from "./webhook.ts";
+import { autoSetupStripe, reconcileStripe } from "./setup.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -162,6 +163,10 @@ function token(bytes = 24) {
   const b = new Uint8Array(bytes);
   crypto.getRandomValues(b);
   return Array.from(b).map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+async function sha256(text: string) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 function randomUnit() {
   const b = new Uint32Array(1);
@@ -377,6 +382,109 @@ async function chargeSpin(d0: any, months: number) {
   return spinAnswer({ ...d0, amount: number, kind: split ? "pledge" : "one_time", recurring_count: plan.months }, campaign, true);
 }
 
+// ───────────── Moving a customer in (keys, donations and teams from its old system) ─────────────
+async function useImportToken(value: unknown) {
+  const t = clean(value, 200);
+  if (t.length < 32) fail(403, "Invalid import token");
+  const { data: orgId } = await db.rpc("use_secret_import", { p_hash: await sha256(t) });
+  if (!orgId) fail(403, "This import token is invalid, used or expired");
+  return await getOrg(orgId as string);
+}
+async function saveImportedSecrets(org: any, v: any) {
+  const p: Record<string, string> = {};
+  for (const k of ["stripe_secret_key", "stripe_reader_id", "donors_fund_api_key", "donors_fund_validation_token", "donors_fund_account_number", "connext_api_key", "connext_group"]) {
+    if (v[k]) p[k] = clean(v[k], 300);
+  }
+  if (p.stripe_secret_key && !/^(sk|rk)_(live|test)_/.test(p.stripe_secret_key)) fail(400, "That does not look like a Stripe secret key");
+  const { error } = await db.rpc("set_org_secrets", { p_org: org.id, p });
+  if (error) throw error;
+  const s = await getSecrets(org.id);
+  const k = donorsFundKeys(s);
+  const patch: any = { donors_fund_enabled: !!(k.apiKey && k.token && k.account), card_reader_enabled: !!s.stripe_reader_id };
+  if (p.stripe_secret_key) patch.stripe_own_keys = true;
+  const pk = clean(v.stripe_publishable_key, 200);
+  if (/^pk_(live|test)_/.test(pk)) patch.stripe_publishable_key = pk;
+  await db.from("organizations").update(patch).eq("id", org.id);
+  let stripe: unknown = "no Stripe key sent";
+  if (p.stripe_secret_key) {
+    try { stripe = await autoSetupStripe(await getOrg(org.id)); } catch (e) { stripe = { error: (e as Error).message }; }
+  }
+  return { saved: Object.keys(p), donors_fund_enabled: patch.donors_fund_enabled, stripe };
+}
+async function importBase44Teams(org: any, teams: any[]) {
+  const { data: campaigns } = await db.from("campaigns").select("id, is_default, type").eq("org_id", org.id);
+  const home = (campaigns || []).find((c: any) => c.is_default) || null;
+  const rows = teams.filter((t) => t && t.id).map((t, i) => ({
+    org_id: org.id, legacy_id: clean(t.id, 60), campaign_id: home?.id ?? null, sort_order: i,
+    name: [clean(t.first_name, 100), clean(t.second_name, 100)].filter(Boolean).join(" & ") || clean(t.name, 200) || "Team",
+    photo_url: clean(t.photo_url, 500) || null, goal: Number(t.goal) > 0 ? Number(t.goal) : 1000,
+  }));
+  if (!rows.length) return { added: 0 };
+  const { data, error } = await db.from("teams").upsert(rows, { onConflict: "org_id,legacy_id", ignoreDuplicates: true }).select("id");
+  if (error) throw error;
+  return { added: data?.length || 0, sent: rows.length };
+}
+// Base44 donations -> this site. Safe to run again: new rows are added, and old "pending" rows pick up a later status.
+async function importBase44Donations(org: any, list: any[]) {
+  const { data: campaigns } = await db.from("campaigns").select("id, is_default, legacy_names, sponsorships").eq("org_id", org.id);
+  const cs = campaigns || [];
+  const home = cs.find((c: any) => c.is_default) || cs[0];
+  const byLabel = (label: unknown) => {
+    const l = String(label ?? "").trim().toLowerCase();
+    return cs.find((c: any) => (c.legacy_names || []).some((n: string) => String(n).trim().toLowerCase() === l)) || home;
+  };
+  const { data: teamRows } = await db.from("teams").select("id, legacy_id").eq("org_id", org.id).not("legacy_id", "is", null);
+  const teamOf = Object.fromEntries((teamRows || []).map((t: any) => [t.legacy_id, t.id]));
+  const totals = new Set<number>([180, 540, 1500]);
+  for (const c of cs) for (const l of (c.sponsorships || [])) if (Number(l.amount) > 0) totals.add(Number(l.amount));
+  const pick = (v: unknown, ok: string[], d: string) => (ok.includes(String(v)) ? String(v) : d);
+  const rows = list.filter((x) => x && x.id && !x.is_sample && Number(x.amount) > 0).map((x) => {
+    let amount = Math.round(Number(x.amount) * 100) / 100;
+    const months = Math.floor(Number(x.recurring_months) || 0);
+    const rec = !!x.is_recurring && months > 1;
+    // The old site stored a split sponsorship sometimes as the monthly amount and sometimes as the total. Keep the total.
+    if (rec && !totals.has(amount)) {
+      if (totals.has(amount * months)) amount = amount * months;
+      else if (totals.has(amount / months)) amount = amount / months;
+    }
+    const sponsorship = /^[a-z0-9_]{1,40}$/.test(String(x.parnas_type || "")) ? String(x.parnas_type) : "none";
+    const anonymous = !!x.is_anonymous;
+    const created = String(x.created_date || "");
+    return {
+      org_id: org.id, campaign_id: byLabel(x.campaign)?.id ?? null, legacy_id: clean(x.id, 60),
+      team_id: teamOf[String(x.team_id || "")] || null,
+      kind: rec ? "pledge" : "one_time",
+      donor_name: clean(x.donor_name, 200), display_name: anonymous ? "Anonymous" : clean(x.display_name || x.donor_name, 200),
+      email: clean(x.email, 320), phone: clean(x.phone, 40), address: clean(x.address, 300),
+      amount, donation_type: pick(x.donation_type, ["cash", "credit_card"], "credit_card"),
+      donation_source: pick(x.donation_source, ["cash", "credit_card", "ojc_donors_fund"], x.donation_type === "cash" ? "cash" : "credit_card"),
+      is_anonymous: anonymous, dedication_type: pick(x.dedication_type, ["none", "custom", "in_honor", "in_memory"], "none"),
+      dedication_message: clean(x.dedication_message, 300),
+      parnas_type: sponsorship, parnas_sponsor: sponsorship === "none" ? "" : clean(x.parnas_sponsor, 200), parnas_message: sponsorship === "none" ? "" : clean(x.parnas_message, 300),
+      is_recurring: rec, recurring_interval: rec ? "month" : null, recurring_count: rec ? months : null,
+      status: pick(x.status, ["pending", "completed", "cancelled"], "pending"), show_on_projector: x.show_on_projector !== false,
+      receipt_sent: true, // the old site already sent its receipts
+      created_at: created ? (/[zZ]|[+-]\d\d:?\d\d$/.test(created) ? created : created + "Z") : new Date().toISOString(),
+    };
+  });
+  const { data: existing } = await db.from("donations").select("id, legacy_id, status").eq("org_id", org.id).not("legacy_id", "is", null);
+  const have = new Map((existing || []).map((r: any) => [r.legacy_id, r]));
+  const fresh = rows.filter((r) => !have.has(r.legacy_id));
+  for (let i = 0; i < fresh.length; i += 200) {
+    const { error } = await db.from("donations").insert(fresh.slice(i, i + 200));
+    if (error) throw error;
+  }
+  let updated = 0;
+  for (const r of rows) {
+    const old: any = have.get(r.legacy_id);
+    if (old && old.status === "pending" && r.status !== "pending") {
+      await db.from("donations").update({ status: r.status, amount: r.amount }).eq("id", old.id).eq("status", "pending");
+      updated++;
+    }
+  }
+  return { added: fresh.length, updated, sent: rows.length };
+}
+
 const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
   // ── Self-serve signup ──
   async check_slug(b) {
@@ -515,6 +623,20 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
       const top = left[left.length - 1];
       // Stored (and authorized) as the highest unsold ticket until the spin replaces it with the real one.
       Object.assign(row, { kind: "one_time", amount: top, awaiting_spin: true, spin_monthly: null });
+    } else if (b.sponsorship) {
+      // A sponsorship level (e.g. Parnes Hayom $180): fixed amount, optionally split into its monthly payments.
+      const levels = Array.isArray(campaign.sponsorships) ? campaign.sponsorships : [];
+      const level = levels.find((l: any) => l && l.key === String(b.sponsorship));
+      if (!level || !(Number(level.amount) >= 1)) fail(400, "That sponsorship is not available");
+      const amount = Math.round(Number(level.amount) * 100) / 100;
+      const payments = Math.floor(Number(level.payments) || 1);
+      const split = !!b.split && payments > 1;
+      Object.assign(row, {
+        parnas_type: level.key, parnas_sponsor: clean(b.parnas_sponsor, 200), parnas_message: clean(b.parnas_message, 300),
+        ...(split
+          ? { kind: "pledge", amount, is_recurring: true, recurring_interval: "month", recurring_count: payments }
+          : { kind: "one_time", amount }),
+      });
     } else {
       const amount = Math.round(Number(b.amount) * 100) / 100;
       if (!(amount >= 1) || amount > 1_000_000) fail(400, "Please enter a donation amount");
@@ -528,6 +650,15 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
         // The full pledge is recorded up front; each charge is amount / count.
         Object.assign(row, { kind: "pledge", amount: amount * count, is_recurring: true, recurring_interval: frequency, recurring_count: count });
       }
+    }
+    // Credit a fundraising team, when the donor came from a team's button
+    if (b.team_id) {
+      const { data: team } = isUuid(b.team_id)
+        ? await db.from("teams").select("id, org_id, campaign_id, is_active").eq("id", b.team_id).maybeSingle() : { data: null };
+      if (!team || !team.is_active || team.org_id !== campaign.org_id || (team.campaign_id && team.campaign_id !== campaign.id)) {
+        fail(400, "This team is no longer part of the campaign");
+      }
+      row.team_id = team.id;
     }
     const { data, error } = await db.from("donations").insert(row).select("id, amount, kind, awaiting_spin").single();
     if (error) throw error;
@@ -902,6 +1033,44 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
     const back = safeReturnUrl(b.return_url, req, org);
     const link = await stripe.accountLinks.create({ account: accountId, refresh_url: back, return_url: back, type: "account_onboarding" });
     return { url: link.url };
+  },
+
+  // Connects the organization's own Stripe account to this site (webhook + card reader). Safe to run again.
+  async stripe_auto_setup(b, req) {
+    if (!isUuid(b.org_id)) fail(400, "Missing organization");
+    await requireAdmin(req, b.org_id);
+    return await autoSetupStripe(await getOrg(b.org_id));
+  },
+
+  // Matches donations from before the move to what Stripe charged (Ner Media owner, or a one-time import token).
+  async reconcile_stripe(b, req) {
+    if (b.token) return await reconcileStripe(await useImportToken(b.token));
+    await requirePlatformAdmin(req);
+    if (!isUuid(b.org_id)) fail(400, "Missing organization");
+    return await reconcileStripe(await getOrg(b.org_id));
+  },
+
+  // ── Moving a customer in from another system with its existing keys ──
+  // The owner makes a one-time token; the old system posts its keys here with it, so the keys never pass through anyone's hands.
+  async secret_import_token(b, req) {
+    await requirePlatformAdmin(req);
+    if (!isUuid(b.org_id)) fail(400, "Missing organization");
+    const t = token(24);
+    await db.rpc("create_secret_import", { p_org: b.org_id, p_hash: await sha256(t), p_minutes: 60 });
+    return { token: t, expires_in_minutes: 60 };
+  },
+  // The old system posts its keys (and, from Base44, its donations and teams) here with a one-time token.
+  async import_secrets(b) {
+    const org = await useImportToken(b.token);
+    return { success: true, org: org.slug, ...(await saveImportedSecrets(org, b.values || {})) };
+  },
+  async import_base44(b) {
+    const org = await useImportToken(b.token);
+    const out: Record<string, unknown> = { success: true, org: org.slug };
+    if (Array.isArray(b.teams)) out.teams = await importBase44Teams(org, b.teams);
+    if (Array.isArray(b.donations)) out.donations = await importBase44Donations(org, b.donations);
+    if (b.secrets && typeof b.secrets === "object") Object.assign(out, await saveImportedSecrets(org, b.secrets));
+    return out;
   },
 
   // Write-only: saved keys are never sent back to the browser.

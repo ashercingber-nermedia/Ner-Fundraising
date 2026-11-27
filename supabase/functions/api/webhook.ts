@@ -82,7 +82,7 @@ async function handleEvent(event: any, org: any) {
       const s = await stripe.subscriptions.retrieve(sub, undefined, opts);
       const first = new Date(s.current_period_start * 1000);
       await stripe.subscriptions.update(sub, {
-        cancel_at: pledgeCancelAt(first, Number(d.recurring_count), d.recurring_interval),
+        cancel_at: pledgeCancelAt(first, Number(d.recurring_count), d.recurring_interval), proration_behavior: "none",
       }, opts);
     }
     return;
@@ -103,48 +103,7 @@ async function handleEvent(event: any, org: any) {
   }
 
   if (event.type === "invoice.payment_succeeded") {
-    // Newer Stripe API versions moved the subscription id under invoice.parent
-    const subId = obj.subscription || obj.parent?.subscription_details?.subscription;
-    if (!subId || !obj.billing_reason || obj.billing_reason === "subscription_create") return;
-    const sub = await stripe.subscriptions.retrieve(subId, undefined, opts);
-    const meta = sub.metadata || {};
-    const original = await findDonation(meta.original_donation_id || meta.donation_id, org.id);
-    const { data: renewal, error } = await db.from("donations").insert({
-      org_id: org.id,
-      campaign_id: original?.campaign_id ?? null,
-      kind: original?.kind === "membership" ? "membership" : "pledge",
-      donor_name: original?.donor_name || meta.donor_name || "",
-      display_name: original?.display_name || meta.donor_name || "",
-      email: original?.email || meta.donor_email || "",
-      phone: original?.phone || meta.donor_phone || "",
-      address: original?.address || "",
-      amount: (obj.amount_paid || 0) / 100,
-      donation_type: "credit_card",
-      donation_source: "credit_card",
-      is_anonymous: original?.is_anonymous || false,
-      dedication_type: original?.dedication_type || "none",
-      dedication_message: original?.dedication_message || "",
-      is_recurring: true,
-      recurring_interval: original?.recurring_interval || "month",
-      recurring_count: original?.kind === "membership" ? null : original?.recurring_count || null,
-      // Renewal charges are already part of the original pledge total, so campaign totals skip them
-      // (membership renewals are new money and do count).
-      is_recurring_renewal: true,
-      original_donation_id: original?.id ?? null,
-      membership_tier_id: original?.membership_tier_id ?? null,
-      member_id: original?.member_id ?? null,
-      status: "completed",
-      show_on_projector: false,
-      stripe_subscription_id: subId,
-      stripe_invoice_id: obj.id,
-    }).select().maybeSingle();
-    if (error) {
-      if (error.code === "23505") return; // this invoice was already recorded
-      throw error;
-    }
-    if (renewal) {
-      try { await sendReceipt(renewal, org); } catch (e) { console.error("[webhook] receipt:", (e as Error).message); }
-    }
+    await recordRenewal(org, stripe, opts, obj, { receipt: true });
     return;
   }
 
@@ -152,4 +111,59 @@ async function handleEvent(event: any, org: any) {
     await db.from("donations").update({ membership_status: "cancelled" })
       .eq("org_id", org.id).eq("stripe_subscription_id", obj.id).eq("kind", "membership");
   }
+}
+
+// Records one paid renewal invoice of a subscription as its own donation row (once per invoice).
+// Used by the webhook, and by the Stripe catch-up for charges made before the site moved here.
+export async function recordRenewal(org: any, stripe: any, opts: any, inv: any, o: { receipt: boolean }) {
+  // Newer Stripe API versions moved the subscription id under invoice.parent
+  const subId = inv.subscription || inv.parent?.subscription_details?.subscription;
+  if (!subId || !inv.billing_reason || inv.billing_reason === "subscription_create") return null;
+  if (!(inv.amount_paid > 0)) return null;
+  const sub = await stripe.subscriptions.retrieve(subId, undefined, opts);
+  const meta = sub.metadata || {};
+  const original = await findDonation(meta.original_donation_id || meta.donation_id, org.id);
+  const { data: renewal, error } = await db.from("donations").insert({
+    org_id: org.id,
+    campaign_id: original?.campaign_id ?? null,
+    team_id: original?.team_id ?? null,
+    kind: original?.kind === "membership" ? "membership" : "pledge",
+    donor_name: original?.donor_name || meta.donor_name || "",
+    display_name: original?.display_name || meta.donor_name || "",
+    email: original?.email || meta.donor_email || "",
+    phone: original?.phone || meta.donor_phone || "",
+    address: original?.address || "",
+    amount: (inv.amount_paid || 0) / 100,
+    donation_type: "credit_card",
+    donation_source: "credit_card",
+    is_anonymous: original?.is_anonymous || false,
+    dedication_type: original?.dedication_type || "none",
+    dedication_message: original?.dedication_message || "",
+    parnas_type: original?.parnas_type || "none",
+    parnas_sponsor: original?.parnas_sponsor || "",
+    parnas_message: original?.parnas_message || "",
+    is_recurring: true,
+    recurring_interval: original?.recurring_interval || "month",
+    recurring_count: original?.kind === "membership" ? null : original?.recurring_count || null,
+    // Renewal charges are already part of the original pledge total, so campaign totals skip them
+    // (membership renewals are new money and do count).
+    is_recurring_renewal: true,
+    original_donation_id: original?.id ?? null,
+    membership_tier_id: original?.membership_tier_id ?? null,
+    member_id: original?.member_id ?? null,
+    status: "completed",
+    show_on_projector: false,
+    stripe_subscription_id: subId,
+    stripe_invoice_id: inv.id,
+    receipt_sent: !o.receipt,
+    created_at: new Date((inv.status_transitions?.paid_at || inv.created) * 1000).toISOString(),
+  }).select().maybeSingle();
+  if (error) {
+    if (error.code === "23505") return null; // this invoice was already recorded
+    throw error;
+  }
+  if (renewal && o.receipt) {
+    try { await sendReceipt(renewal, org); } catch (e) { console.error("[webhook] receipt:", (e as Error).message); }
+  }
+  return renewal;
 }

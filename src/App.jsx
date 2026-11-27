@@ -11,6 +11,7 @@ import { AdminLayout, Dashboard, Donations } from "@/pages/admin/Admin";
 import { Campaigns, Members, Settings } from "@/pages/admin/Manage";
 import Setup from "@/pages/admin/Setup";
 import CreatePoster from "@/pages/admin/CreatePoster";
+import Teams from "@/pages/admin/Teams";
 
 function Message({ title, children }) {
   return <CenterMessage title={title}>{children}</CenterMessage>;
@@ -65,6 +66,7 @@ function Site() {
         <Route path="setup" element={<Setup />} />
         <Route path="donations" element={<Donations />} />
         <Route path="campaigns" element={<Campaigns />} />
+        <Route path="teams" element={<Teams />} />
         <Route path="members" element={<Members />} />
         <Route path="settings" element={<Settings />} />
         <Route path="poster" element={<CreatePoster />} />

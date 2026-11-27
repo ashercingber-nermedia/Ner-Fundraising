@@ -7,8 +7,8 @@ import SiteLayout, { OrgMark, Progress, shortAddress, stockImage, typeTag } from
 import NerBadge from "@/components/NerBadge";
 import { useCampaigns, useFeed, useOrg, Spinner } from "@/lib/org";
 import { money } from "@/lib/supabase";
+import { levelsOf, sponsorLabel, tileText } from "@/lib/sponsor";
 
-const parnasLabel = { amudei_hakolel: "Amudei Hakolel", parnes_hayom: "Parnes Hayom", parnes_hashavua: "Parnes Hashavua" };
 const dedication = (d) =>
   d.dedication_type && d.dedication_type !== "none" && d.dedication_message
     ? `${d.dedication_type === "in_honor" ? "In honor of " : d.dedication_type === "in_memory" ? "In memory of " : ""}${d.dedication_message}`
@@ -73,7 +73,7 @@ function CampaignCard({ c, i }) {
   const { data: feed } = useFeed(c.id, 30000);
   const raised = Number(feed?.raised || 0);
   const goal = Number(c.goal_amount || 0);
-  const count = c.type === "membership" ? `${feed?.members_paid || 0} members paid` : c.type === "spin_raffle" ? `${feed?.tickets_sold?.length || 0} of ${c.ticket_count || 0} tickets` : `${feed?.donors || 0} donations`;
+  const count = c.type === "membership" ? `${feed?.members_paid || 0} members paid` : c.type === "spin_raffle" ? `${feed?.tickets_sold?.length || 0} of ${c.ticket_count || 0} tickets` : `${feed?.donors || 0} donation${feed?.donors === 1 ? "" : "s"}`;
   return (
     <Link to={`/c/${c.slug}`} className="campaign-card">
       <div className="card-image"><img src={stockImage(c, i)} alt="" /><span>{typeTag[c.type]?.toUpperCase()}</span></div>
@@ -115,7 +115,7 @@ export default function CampaignPage() {
   const tiers = (c.membership_tiers || []).filter((t) => t.is_active);
   const counts = isMember
     ? `${feed?.members_paid || 0}${feed?.members_total ? ` of ${feed.members_total}` : ""} members paid`
-    : isSpin ? `${sold.length} of ${total} tickets taken` : `${feed?.donors || 0} donations`;
+    : isSpin ? `${sold.length} of ${total} tickets taken` : `${feed?.donors || 0} donation${feed?.donors === 1 ? "" : "s"}`;
 
   return (
     <SiteLayout>
@@ -171,7 +171,19 @@ export default function CampaignPage() {
             ) : (
               <>
                 <h2>Make a difference</h2>
-                <p className="muted">Choose an amount.</p>
+                {levelsOf(c).length > 0 && (
+                  [levelsOf(c).filter((l) => l.featured), levelsOf(c).filter((l) => !l.featured)].filter((g) => g.length).map((group, gi) => (
+                    <div key={gi} className={`sponsor-grid count-${Math.min(group.length, 3)}`}>
+                      {group.map((l) => (
+                        <Link key={l.key} to={`${donateUrl}?sponsor=${l.key}`} className={`sponsor-tile ${l.featured ? "featured" : ""}`}>
+                          <strong>{l.label}</strong><span className="sponsor-amount">{tileText(l, money).big}</span>
+                          {tileText(l, money).small && <small>{tileText(l, money).small}</small>}
+                        </Link>
+                      ))}
+                    </div>
+                  ))
+                )}
+                <p className="muted">{levelsOf(c).length ? "Or choose an amount." : "Choose an amount."}</p>
                 <div className="option-grid">
                   {quick.slice(0, 5).map((t) => (
                     <button key={`${t.amount}${t.monthly ? "m" : ""}`} type="button" className="option" aria-pressed={!custom && amount === t.amount} onClick={() => { setAmount(t.amount); setCustom(""); }}>
@@ -194,7 +206,7 @@ export default function CampaignPage() {
             <div className="member-list">
               {donations.slice(0, 6).map((d) => (
                 <div className="member-row donor-row" key={d.id}>
-                  <span>{d.display_name}{parnasLabel[d.parnas_type] && <small>{parnasLabel[d.parnas_type]}</small>}{dedication(d) && <span className="ded">{dedication(d)}</span>}</span>
+                  <span>{d.display_name}{sponsorLabel(c, d.parnas_type) && <small>{sponsorLabel(c, d.parnas_type)}{d.parnas_sponsor ? ` · ${d.parnas_sponsor}` : ""}</small>}{d.team_name && <span className="team-tag">for {d.team_name}</span>}{(d.parnas_message || dedication(d)) && <span className="ded">{d.parnas_message || dedication(d)}</span>}</span>
                   <strong>{shown(c, d)}</strong>
                 </div>
               ))}
@@ -214,6 +226,26 @@ export default function CampaignPage() {
             <div className="muted" role="status">{copied}</div>
           </section>
         </div>
+
+        {(feed?.teams || []).length > 0 && (
+          <section className="panel teams-panel">
+            <div className="eyebrow">Fundraising teams</div>
+            <h2>Give through a team</h2>
+            <div className="team-grid">
+              {feed.teams.map((t) => (
+                <div className="team-card" key={t.id}>
+                  <div className="team-photo">{t.photo_url ? <img src={t.photo_url} alt="" loading="lazy" /> : <HandHeart size={34} />}</div>
+                  <div className="team-body">
+                    <h3>{t.name}</h3>
+                    <div className="goal-line"><strong>{money(t.raised)}</strong><small>of {money(t.goal)}</small></div>
+                    <Progress raised={Number(t.raised)} goal={Number(t.goal)} />
+                    <Link to={`${donateUrl}?team=${t.id}`} className="ner-btn gold">Donate to this team <ArrowRight size={15} /></Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {isSpin && total > 0 && (
           <section className="panel ticket-panel">
@@ -285,8 +317,15 @@ export function ProjectorPage() {
                 {goal > 0 && <Progress raised={raised} goal={goal} />}
                 <strong>
                   {goal > 0 ? `${Math.round((raised / goal) * 100)}% funded · ` : ""}
-                  {isMember ? `${feed?.members_paid || 0}${feed?.members_total ? ` of ${feed.members_total}` : ""} members paid` : isSpin ? `${sold.length} of ${total} tickets taken` : `${feed?.donors || 0} donations`}
+                  {isMember ? `${feed?.members_paid || 0}${feed?.members_total ? ` of ${feed.members_total}` : ""} members paid` : isSpin ? `${sold.length} of ${total} tickets taken` : `${feed?.donors || 0} donation${feed?.donors === 1 ? "" : "s"}`}
                 </strong>
+                {!isSpin && (feed?.teams || []).length > 0 && (
+                  <div className="projector-teams">
+                    {feed.teams.slice(0, 4).map((t) => (
+                      <div key={t.id}><b>{t.name}</b><span>{money(t.raised)} of {money(t.goal)}</span><Progress raised={Number(t.raised)} goal={Number(t.goal)} /></div>
+                    ))}
+                  </div>
+                )}
                 {isSpin && total > 0 && total <= 500 && (
                   <div className="projector-board">{Array.from({ length: total }, (_, i) => i + 1).map((n) => <span key={n} className={sold.includes(n) ? "taken" : ""}>{n}</span>)}</div>
                 )}
@@ -298,7 +337,7 @@ export function ProjectorPage() {
             <div className="projector-feed-list" aria-live="polite">
               {donations.slice(0, 7).map((d) => (
                 <div className="projector-entry" key={d.id}>
-                  <span>{d.display_name}<small>{parnasLabel[d.parnas_type] || (isMember ? "Membership paid" : isSpin ? "Raffle ticket" : "Donation")}</small>{dedication(d) && <span className="ded">{dedication(d)}</span>}</span>
+                  <span>{d.display_name}<small>{sponsorLabel(c, d.parnas_type) || (isMember ? "Membership paid" : isSpin ? "Raffle ticket" : d.team_name ? `For ${d.team_name}` : "Donation")}</small>{(d.parnas_message || dedication(d)) && <span className="ded">{d.parnas_message || dedication(d)}</span>}</span>
                   <b>{shown(c, d)}</b>
                 </div>
               ))}

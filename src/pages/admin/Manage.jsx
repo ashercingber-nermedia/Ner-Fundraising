@@ -9,13 +9,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useOrg, useCampaigns } from "@/lib/org";
 import { api, money, supabase, uploadAsset } from "@/lib/supabase";
 import { selectCls, useDonations } from "@/pages/admin/Admin";
+import { perPayment, sponsorKey } from "@/lib/sponsor";
 
 const slugify = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "campaign";
 const Check = ({ label, checked, onChange }) => <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
 const Field = ({ label, children, className = "" }) => <div className={className}><Label className="text-brand/80">{label}</Label>{children}</div>;
 
 // ───────────── Campaigns ─────────────
-const NEW = { name: "", slug: "", type: "regular", goal_amount: 0, is_active: true, is_default: false, counts_all_campaigns: false, headline: "", description: "", tag_labels: [], images: [], quick_amounts: [50, 100, 180, 250, 360, 500, 1000], suggested_tiers: [], allow_recurring: true, spin_segments: [{ amount: 18, weight: 4 }, { amount: 36, weight: 4 }, { amount: 54, weight: 3 }, { amount: 72, weight: 3 }, { amount: 100, weight: 2 }, { amount: 180, weight: 2 }, { amount: 250, weight: 1 }, { amount: 360, weight: 1 }], raffle_prize: "", membership_period: "year", membership_tiers: [] };
+const NEW = { name: "", slug: "", type: "regular", goal_amount: 0, is_active: true, is_default: false, counts_all_campaigns: false, headline: "", description: "", tag_labels: [], images: [], quick_amounts: [50, 100, 180, 250, 360, 500, 1000], suggested_tiers: [], sponsorships: [], allow_recurring: true, spin_segments: [{ amount: 18, weight: 4 }, { amount: 36, weight: 4 }, { amount: 54, weight: 3 }, { amount: 72, weight: 3 }, { amount: 100, weight: 2 }, { amount: 180, weight: 2 }, { amount: 250, weight: 1 }, { amount: 360, weight: 1 }], raffle_prize: "", membership_period: "year", membership_tiers: [] };
 
 export function Campaigns() {
   const { org } = useOrg();
@@ -36,6 +37,10 @@ export function Campaigns() {
         ...rest, slug: slugify(c.slug || c.name), goal_amount: Number(c.goal_amount) || 0,
         quick_amounts: c.quick_amounts.map(Number).filter((n) => n > 0),
         suggested_tiers: c.suggested_tiers.filter((t) => Number(t.amount) > 0).map((t) => ({ amount: Number(t.amount), label: t.label || "", monthly: !!t.monthly })),
+        sponsorships: (c.sponsorships || []).filter((l) => l.label && Number(l.amount) > 0).map((l) => ({
+          key: l.key || sponsorKey(l.label), label: String(l.label).trim(), amount: Number(l.amount), payments: Math.max(1, Math.min(60, parseInt(l.payments) || 1)),
+          ...(l.monthly_only ? { monthly_only: true } : {}), ...(l.featured ? { featured: true } : {}), ...(String(l.recognition || "").trim() ? { recognition: String(l.recognition).trim() } : {}),
+        })),
         spin_segments: c.spin_segments.filter((s) => Number(s.amount) > 0).map((s) => ({ amount: Number(s.amount), weight: Math.max(1, Number(s.weight) || 1) })),
       };
       row.ticket_count = c.type === "spin_raffle" ? parseInt(c.ticket_count) || null : null;
@@ -137,6 +142,24 @@ export function Campaigns() {
               </div>
             ))}
             <Button size="sm" variant="outline" onClick={() => set("suggested_tiers", [...c.suggested_tiers, { amount: "", label: "", monthly: false }])}><Plus className="w-4 h-4 mr-1" />Add box</Button>
+
+            <Label className="text-brand/80 block pt-3">Sponsorship levels (big tiles on the donate page, e.g. Parnes Hayom $180)</Label>
+            <p className="text-xs text-brand/60 -mt-2">Payments: 1 = paid at once. More than 1 lets the donor split it into that many equal monthly payments. Donors can add a "sponsored by" name and a dedication.</p>
+            {(c.sponsorships || []).map((l, i) => (
+              <div key={i} className="flex gap-2 items-center flex-wrap">
+                <Input placeholder="Name, e.g. Parnes Hayom" className="flex-1 min-w-[180px]" value={l.label} onChange={(e) => list("sponsorships", i, "label", e.target.value)} />
+                <Input type="number" min="1" className="w-28" placeholder="Amount" value={l.amount} onChange={(e) => list("sponsorships", i, "amount", e.target.value)} />
+                <Input type="number" min="1" max="60" className="w-24" placeholder="Payments" value={l.payments} onChange={(e) => list("sponsorships", i, "payments", e.target.value)} />
+                <span className="text-xs text-brand/60 w-28">{Number(l.payments) > 1 && Number(l.amount) > 0 ? `${l.payments} × ${money(perPayment(l), 2)}/mo` : "one payment"}</span>
+                <Button size="icon" variant="ghost" onClick={() => set("sponsorships", c.sponsorships.filter((_, j) => j !== i))}><Trash2 className="w-4 h-4" /></Button>
+                <div className="basis-full flex gap-4 flex-wrap items-center pl-1 pb-2">
+                  <Check label="Monthly only (no pay-in-full)" checked={l.monthly_only} onChange={(v) => list("sponsorships", i, "monthly_only", v)} />
+                  <Check label="Featured (top row)" checked={l.featured} onChange={(v) => list("sponsorships", i, "featured", v)} />
+                  <Input placeholder='Shown on screen as (optional), e.g. "Sponsored a Yungerman"' className="max-w-sm h-8 text-sm" value={l.recognition || ""} onChange={(e) => list("sponsorships", i, "recognition", e.target.value)} />
+                </div>
+              </div>
+            ))}
+            <Button size="sm" variant="outline" onClick={() => set("sponsorships", [...(c.sponsorships || []), { key: "", label: "", amount: "", payments: 1 }])}><Plus className="w-4 h-4 mr-1" />Add sponsorship level</Button>
           </div>
         )}
 

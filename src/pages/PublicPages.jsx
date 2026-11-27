@@ -10,6 +10,8 @@ import SiteLayout, { Progress, Subhead, typeTag } from "@/components/SiteLayout"
 import { paymentsReady } from "@/pages/admin/Setup";
 import { useOrg, useCampaigns, useFeed, Spinner } from "@/lib/org";
 import { api, money, supabase } from "@/lib/supabase";
+import { sponsorLabel } from "@/lib/sponsor";
+import { useQuery } from "@tanstack/react-query";
 
 // ───────────── Donate (web) ─────────────
 export function DonatePage() {
@@ -19,7 +21,17 @@ export function DonatePage() {
   const { bySlug, isLoading } = useCampaigns();
   const campaign = bySlug(slug);
   const { data: feed } = useFeed(campaign?.id, 30000);
-  if (isLoading) return <Spinner />;
+  // ?team= is a team id (or a team's id from the old site, for links that were already shared)
+  const teamRef = params.get("team");
+  const { data: team, isLoading: teamLoading } = useQuery({
+    queryKey: ["team-ref", org.id, teamRef], enabled: !!teamRef,
+    queryFn: async () => {
+      const q = supabase.from("teams").select("id, name, photo_url, campaign_id").eq("org_id", org.id).eq("is_active", true);
+      const { data } = await (/^[0-9a-f-]{36}$/i.test(teamRef) ? q.eq("id", teamRef) : q.eq("legacy_id", teamRef)).maybeSingle();
+      return data || null;
+    },
+  });
+  if (isLoading || (teamRef && teamLoading)) return <Spinner />;
   if (!campaign || !campaign.is_active) return <SiteLayout><div className="wrap center-page"><div className="panel"><h2>This campaign is not available</h2><Link to="/" className="ner-btn">Back to home</Link></div></div></SiteLayout>;
   const amount = parseFloat(params.get("amount"));
   const open = paymentsReady(org) || (org.donors_fund_enabled && campaign.type === "regular");
@@ -37,7 +49,7 @@ export function DonatePage() {
                 <h2>Online donations open soon</h2>
                 <p className="muted">{org.name} is finishing setting up its donation page. Please check back shortly.</p>
               </div>
-            ) : <DonateFlow org={org} campaign={campaign} mode="web" resumeSpinId={params.get("spin")} prefill={{ amount: amount > 0 ? amount : null, monthly: params.get("monthly") === "1", tierId: params.get("tier") }} />}
+            ) : <DonateFlow org={org} campaign={campaign} mode="web" resumeSpinId={params.get("spin")} prefill={{ amount: amount > 0 ? amount : null, monthly: params.get("monthly") === "1", tierId: params.get("tier"), sponsorship: params.get("sponsor"), team: team && (!team.campaign_id || team.campaign_id === campaign.id) ? team : null }} />}
           </section>
           <aside className="panel checkout-summary">
             <div className="eyebrow">{typeTag[campaign.type]}</div>
@@ -45,6 +57,7 @@ export function DonatePage() {
             <div className="impact-number" style={{ fontSize: 44 }}>{money(raised)}</div>
             <p className="muted">{goal > 0 ? `raised of ${money(goal)} goal` : "raised so far"}</p>
             {goal > 0 && <Progress raised={raised} goal={goal} />}
+            {teamRef && !team && <p className="note warn">That team is no longer part of this campaign. Your gift goes to {campaign.name}.</p>}
             <div className="note"><ShieldCheck size={17} style={{ flex: "none" }} /> Card payments are processed securely by Stripe. Your receipt is emailed to you.</div>
             {org.tax_id && <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>{org.legal_name || org.name} · Tax ID {org.tax_id}</p>}
           </aside>
@@ -124,6 +137,7 @@ export function AllDonationsPage() {
   if (isLoading) return <Spinner />;
   if (!campaign) return <Navigate to="/" replace />;
   const list = [...(feed?.donations || [])].sort((a, b) => b.amount - a.amount);
+  const c = campaign;
   return (
     <SiteLayout>
       <div className="wrap screen">
@@ -134,7 +148,10 @@ export function AllDonationsPage() {
             {list.map((d) => (
               <div key={d.id} className="member-row donor-row">
                 <span>{d.display_name}
+                  {sponsorLabel(c, d.parnas_type) && <small>{sponsorLabel(c, d.parnas_type)}</small>}
                   {d.parnas_sponsor && <small>Sponsored by: {d.parnas_sponsor}</small>}
+                  {d.team_name && <span className="team-tag">for {d.team_name}</span>}
+                  {d.parnas_message && <span className="ded">{d.parnas_message}</span>}
                   {d.dedication_type !== "none" && d.dedication_message && <span className="ded">{d.dedication_type === "in_honor" ? "In honor of " : d.dedication_type === "in_memory" ? "In memory of " : ""}{d.dedication_message}</span>}
                 </span>
                 <strong>{d.tier_name || (d.ticket_number ? `#${d.ticket_number}` : money(d.amount))}</strong>
@@ -234,7 +251,7 @@ export function LegacyRedirect() {
   const { campaigns, isLoading } = useCampaigns();
   if (isLoading) return <Spinner />;
   const page = pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
-  const fixed = { home: "/admin", managedonations: "/admin/donations", createposter: "/admin/poster", alldonations: "/all", setuprecurring: "/setup-recurring", donationsuccess: "/thank-you" };
+  const fixed = { home: "/admin", backend: "/admin", managedonations: "/admin/donations", manageteams: "/admin/teams", createposter: "/admin/poster", alldonations: "/all", setuprecurring: "/setup-recurring", donationsuccess: "/thank-you", homeold: "/", homenew: "/", landing: "/", projector: "/screen", projectorhome: "/screen" };
   if (fixed[page]) return <Navigate to={fixed[page] + search} replace />;
   const c = campaigns.find((x) => (x.legacy_pages || []).some((p) => p.toLowerCase() === page));
   if (c) return <Navigate to={`/c/${c.slug}${page.startsWith("donate") ? "/donate" : ""}${search}`} replace />;

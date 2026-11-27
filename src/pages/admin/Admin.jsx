@@ -10,6 +10,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useOrg, useCampaigns, Spinner } from "@/lib/org";
 import { paymentsReady } from "@/pages/admin/Setup";
 import { api, money, supabase } from "@/lib/supabase";
+import { levelsOf, sponsorLabel } from "@/lib/sponsor";
+import { useTeams } from "@/pages/admin/Teams";
 
 export const selectCls = "h-10 rounded-md border border-input bg-white px-3 text-sm";
 
@@ -28,6 +30,7 @@ export function AdminLayout() {
             <NavLink to="/admin" end className={tab}>Dashboard</NavLink>
             <NavLink to="/admin/donations" className={tab}>Donations</NavLink>
             <NavLink to="/admin/campaigns" className={tab}>Campaigns</NavLink>
+            <NavLink to="/admin/teams" className={tab}>Teams</NavLink>
             <NavLink to="/admin/members" className={tab}>Members</NavLink>
             <NavLink to="/admin/poster" className={tab}>Poster</NavLink>
             <NavLink to="/admin/settings" className={tab}>Settings</NavLink>
@@ -70,12 +73,16 @@ export function Dashboard() {
   const { org } = useOrg();
   const { campaigns } = useCampaigns();
   const { data: donations = [] } = useDonations();
+  const { data: teams = [] } = useTeams();
   const qc = useQueryClient();
-  const blank = { campaign_id: "", donor_name: "", display_name: "", phone: "", email: "", amount: "", months: "", is_anonymous: false, parnas_type: "none", parnas_sponsor: "", parnas_message: "" };
+  const blank = { campaign_id: "", team_id: "", donor_name: "", display_name: "", phone: "", email: "", amount: "", months: "", is_anonymous: false, parnas_type: "none", parnas_sponsor: "", parnas_message: "" };
   const [f, setF] = useState(blank);
   const [saving, setSaving] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const cashCampaigns = campaigns.filter((c) => c.type === "regular");
+  const formCampaign = cashCampaigns.find((c) => c.id === f.campaign_id) || cashCampaigns.find((c) => c.is_default) || cashCampaigns[0];
+  const levels = levelsOf(formCampaign);
+  const formTeams = teams.filter((t) => t.is_active && (!t.campaign_id || t.campaign_id === formCampaign?.id));
 
   const recordCash = async (e) => {
     e.preventDefault();
@@ -88,7 +95,8 @@ export function Dashboard() {
       phone: f.phone, email: f.email, is_anonymous: f.is_anonymous,
       amount: months > 1 ? amount * months : amount, kind: months > 1 ? "pledge" : "one_time",
       is_recurring: months > 1, recurring_interval: months > 1 ? "month" : null, recurring_count: months > 1 ? months : null,
-      parnas_type: f.parnas_type, parnas_sponsor: f.parnas_sponsor, parnas_message: f.parnas_message,
+      parnas_type: f.parnas_type, parnas_sponsor: f.parnas_type !== "none" ? f.parnas_sponsor : "", parnas_message: f.parnas_type !== "none" ? f.parnas_message : "",
+      team_id: f.team_id || null,
       donation_type: "cash", donation_source: "cash", status: "completed",
     }).select().single();
     setSaving(false);
@@ -146,13 +154,22 @@ export function Dashboard() {
             <div><Label>Phone</Label><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} /></div>
             <div><Label>Email (gets a receipt)</Label><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></div>
             <div><Label>Months (blank = one time)</Label><Input type="number" min="2" value={f.months} onChange={(e) => set("months", e.target.value)} /></div>
-            <div><Label>Parnas</Label>
-              <select className={selectCls + " w-full"} value={f.parnas_type} onChange={(e) => set("parnas_type", e.target.value)}>
-                <option value="none">None</option><option value="parnes_hayom">Parnes Hayom</option><option value="parnes_hashavua">Parnes Hashavua</option><option value="amudei_hakolel">Amudei Hakolel</option>
+            <div><Label>Sponsorship</Label>
+              <select className={selectCls + " w-full"} value={f.parnas_type} onChange={(e) => {
+                const l = levels.find((x) => x.key === e.target.value);
+                setF((x) => ({ ...x, parnas_type: e.target.value, ...(l ? { amount: String(l.amount), months: "" } : {}) }));
+              }}>
+                <option value="none">None</option>
+                {levels.map((l) => <option key={l.key} value={l.key}>{l.label} ({money(l.amount)})</option>)}
               </select></div>
+            {formTeams.length > 0 && <div><Label>Team</Label>
+              <select className={selectCls + " w-full"} value={f.team_id} onChange={(e) => set("team_id", e.target.value)}>
+                <option value="">No team</option>
+                {formTeams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select></div>}
             {f.parnas_type !== "none" && <>
               <div className="md:col-span-2"><Label>Sponsored by</Label><Input value={f.parnas_sponsor} onChange={(e) => set("parnas_sponsor", e.target.value)} /></div>
-              <div className="md:col-span-2"><Label>Parnas message</Label><Input value={f.parnas_message} onChange={(e) => set("parnas_message", e.target.value)} /></div>
+              <div className="md:col-span-2"><Label>Dedication message</Label><Input value={f.parnas_message} onChange={(e) => set("parnas_message", e.target.value)} /></div>
             </>}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.is_anonymous} onChange={(e) => set("is_anonymous", e.target.checked)} />Anonymous</label>
             <Button type="submit" disabled={saving} className="bg-brand hover:bg-brand/90">{saving ? "Saving..." : "Record donation"}</Button>
@@ -205,6 +222,8 @@ export function Donations() {
   const [importing, setImporting] = useState(false);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["donations"] }); qc.invalidateQueries({ queryKey: ["feed"] }); };
   const cName = (id) => campaigns.find((c) => c.id === id)?.name || "";
+  const { data: teams = [] } = useTeams();
+  const tName = (id) => teams.find((t) => t.id === id)?.name || "";
 
   const rows = useMemo(() => donations.filter((d) =>
     (!campaignId || d.campaign_id === campaignId) && (status === "all" || d.status === status) &&
@@ -238,7 +257,8 @@ export function Donations() {
     Date: new Date(d.created_at).toLocaleString("en-US"), "Donor Name": d.donor_name, "Display Name": d.display_name, "Name on Card": d.cardholder_name,
     Email: d.email, Phone: d.phone, Address: d.address, Amount: d.amount, Source: d.donation_source, Status: d.status, Type: d.kind,
     Payments: d.recurring_count || "", Every: d.recurring_interval || "", Renewal: d.is_recurring_renewal ? "Yes" : "No", Anonymous: d.is_anonymous ? "Yes" : "No",
-    "Dedication Type": d.dedication_type, "Dedication Message": d.dedication_message, Campaign: cName(d.campaign_id), "Receipt #": d.receipt_number, Notes: d.notes,
+    "Dedication Type": d.dedication_type, "Dedication Message": d.dedication_message, Campaign: cName(d.campaign_id),
+    Sponsorship: d.parnas_type && d.parnas_type !== "none" ? sponsorLabel(campaigns.find((c) => c.id === d.campaign_id), d.parnas_type) : "", "Sponsored By": d.parnas_sponsor, "Sponsorship Message": d.parnas_message, Team: tName(d.team_id), "Receipt #": d.receipt_number, Notes: d.notes,
   })));
 
   // Import the "Donation" export from Base44. Safe to run again: rows are matched by their old id.
@@ -250,19 +270,31 @@ export function Donations() {
       const main = campaigns.find((c) => c.legacy_names?.includes("Main")) || campaigns.find((c) => c.counts_all_campaigns) || campaigns[0];
       const byLegacy = (name) => campaigns.find((c) => (c.legacy_names || []).some((n) => n.toLowerCase() === String(name || "").trim().toLowerCase())) || main;
       const allow = (v, opts, d) => (opts.includes(v) ? v : d);
+      const { data: teamRows } = await supabase.from("teams").select("id, legacy_id").eq("org_id", org.id).not("legacy_id", "is", null);
+      const teamOf = Object.fromEntries((teamRows || []).map((t) => [t.legacy_id, t.id]));
       const mapped = list.filter((r) => parseFloat(r.amount) > 0 && r.id).map((r) => {
-        const months = parseInt(r.recurring_months) || null, renewal = truthy(r.is_recurring_renewal), rec = truthy(r.is_recurring);
+        const renewal = truthy(r.is_recurring_renewal);
+        let months = parseInt(r.recurring_months) || null;
+        const rec = truthy(r.is_recurring) && (renewal || months > 1);
+        if (!rec) months = null;
+        // The old site stored a split sponsorship sometimes as the monthly amount and sometimes as the total. Store the total.
+        let amount = parseFloat(r.amount);
+        const totals = [...levelsOf(byLegacy(r.campaign)).map((l) => Number(l.amount)), 180, 540, 1500];
+        if (rec && !renewal && months > 1 && !totals.includes(amount)) {
+          if (totals.includes(amount * months)) amount *= months;
+          else if (totals.includes(amount / months)) amount /= months;
+        }
         return {
           org_id: org.id, legacy_id: r.id, campaign_id: byLegacy(r.campaign).id,
           kind: renewal || (rec && months > 1) ? "pledge" : "one_time",
           donor_name: r.donor_name, display_name: r.display_name, email: r.email, phone: r.phone, address: r.address, cardholder_name: r.cardholder_name,
-          amount: parseFloat(r.amount), donation_type: allow(r.donation_type, ["cash", "credit_card"], "cash"),
+          amount, team_id: teamOf[r.team_id] || null, donation_type: allow(r.donation_type, ["cash", "credit_card"], "cash"),
           donation_source: allow(r.donation_source, ["cash", "credit_card", "ojc_donors_fund"], r.donation_type === "credit_card" ? "credit_card" : "cash"),
           is_anonymous: truthy(r.is_anonymous), dedication_type: allow(r.dedication_type, ["none", "custom", "in_honor", "in_memory"], "none"), dedication_message: r.dedication_message,
-          parnas_type: allow(r.parnas_type, ["none", "parnes_hayom", "parnes_hashavua", "amudei_hakolel"], "none"), parnas_message: r.parnas_message, parnas_sponsor: r.parnas_sponsor,
+          parnas_type: /^[a-z0-9_]{1,40}$/.test(r.parnas_type || "") ? r.parnas_type : "none", parnas_message: r.parnas_message, parnas_sponsor: r.parnas_sponsor,
           is_recurring: rec, recurring_interval: rec && months ? "month" : null, recurring_count: rec ? months : null, is_recurring_renewal: renewal,
           status: allow(r.status, ["pending", "completed", "cancelled"], "pending"), show_on_projector: r.show_on_projector === "" ? true : truthy(r.show_on_projector),
-          receipt_sent: truthy(r.receipt_sent), receipt_sent_at: r.receipt_sent_at || null, receipt_number: r.receipt_number || null, sms_sent: truthy(r.sms_sent),
+          receipt_sent: r.receipt_sent === "" ? true : truthy(r.receipt_sent), // the old site already sent its receipts receipt_sent_at: r.receipt_sent_at || null, receipt_number: r.receipt_number || null, sms_sent: truthy(r.sms_sent),
           created_at: r.created_date || new Date().toISOString(),
         };
       });
@@ -307,6 +339,8 @@ export function Donations() {
                 <td className="p-3">
                   <p className="font-medium text-brand">{d.donor_name || "—"}{d.is_anonymous ? " (anonymous)" : ""}</p>
                   <p className="text-xs text-gray-500">{[d.email, d.phone, d.cardholder_name && `card: ${d.cardholder_name}`].filter(Boolean).join(" · ")}</p>
+                  {(d.parnas_type && d.parnas_type !== "none") && <p className="text-xs text-brand/80">{sponsorLabel(campaigns.find((c) => c.id === d.campaign_id), d.parnas_type)}{d.parnas_sponsor ? ` · sponsored by ${d.parnas_sponsor}` : ""}{d.parnas_message ? ` · “${d.parnas_message}”` : ""}</p>}
+                  {d.team_id && <p className="text-xs text-brand/80">Team: {tName(d.team_id)}</p>}
                   {d.notes && <p className="text-xs text-amber-700">{d.notes}</p>}
                 </td>
                 <td className="p-3 whitespace-nowrap">

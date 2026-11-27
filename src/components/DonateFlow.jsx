@@ -3,6 +3,7 @@ import confetti from "canvas-confetti";
 import { ArrowRight, CircleCheck, CreditCard, Loader2, Search, UserPlus } from "lucide-react";
 import { api, money, everyLabel } from "@/lib/supabase";
 import SpinWheel, { BigRedButton } from "@/components/SpinWheel";
+import { levelsOf, monthlyOnly, perPayment, tileText } from "@/lib/sponsor";
 
 const blank = { donor_name: "", phone: "", email: "", is_anonymous: false, dedication_type: "none", dedication_message: "" };
 const PLAN_IDLE_MS = 90000; // kiosk: a raffle plan left untouched this long is charged in full
@@ -17,6 +18,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const tickets = Number(campaign.ticket_count) || 0;
   const tiers = (campaign.membership_tiers || []).filter((t) => t.is_active);
   const quick = campaign.quick_amounts || [];
+  const levels = type === "regular" ? levelsOf(campaign) : [];
 
   const [step, setStep] = useState(resumeSpinId ? "spin" : "form"); // form | reader | spin | plan | done
   const [busy, setBusy] = useState(false);
@@ -26,6 +28,11 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const [spinNumber, setSpinNumber] = useState(null);
   const [months, setMonths] = useState(1);
   const [splitOpen, setSplitOpen] = useState(false);
+  // Sponsorship level (regular campaigns) and the team the donor is giving through
+  const [level, setLevel] = useState(levels.find((l) => l.key === prefill.sponsorship)?.key || null);
+  const [splitLevel, setSplitLevel] = useState(false);
+  const [sponsor, setSponsor] = useState({ by: "", message: "" });
+  const [team, setTeam] = useState(prefill.team || null);
 
   const [f, setF] = useState(blank);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -47,7 +54,9 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const idle = useRef(null);
 
   const tier = tiers.find((t) => t.id === tierId);
-  const amount = custom ? parseFloat(custom) : selected;
+  const chosenLevel = levels.find((l) => l.key === level) || null;
+  const levelSplit = !!chosenLevel && (monthlyOnly(chosenLevel) || (splitLevel && Number(chosenLevel.payments) > 1));
+  const amount = chosenLevel ? Number(chosenLevel.amount) : custom ? parseFloat(custom) : selected;
   const recurring = frequency !== "one_time";
 
   useEffect(() => () => { clearInterval(poll.current); clearTimeout(idle.current); }, []);
@@ -75,6 +84,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
     setStep("form"); setBusy(false); setError(""); setDonationId(null); setResult(null); setSpinNumber(null); setMonths(1); setSplitOpen(false);
     setF(blank); setSelected(null); setCustom(""); setFrequency("one_time"); setCount(""); setMethod("card"); setDaf({ donor: "", auth: "" });
     setMemberId(null); setSearch(""); setWho(kiosk && type === "membership" ? "" : "new");
+    setLevel(null); setSplitLevel(false); setSponsor({ by: "", message: "" }); setTeam(kiosk ? null : team);
   };
 
   const finish = (r) => {
@@ -107,7 +117,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const submit = async (e) => {
     e.preventDefault();
     setError("");
-    if (type === "regular") {
+    if (type === "regular" && !chosenLevel) {
       if (!amount || amount <= 0) return setError("Please select or enter a donation amount.");
       if (recurring && !(parseInt(count) >= 2)) return setError("Please enter how many payments (2 or more).");
     }
@@ -118,6 +128,8 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
         campaign_id: campaign.id, ...f,
         amount, frequency, count: recurring ? parseInt(count) : null,
         tier_id: tierId, tier_period: period, member_id: memberId,
+        team_id: team?.id || null,
+        ...(chosenLevel ? { sponsorship: chosenLevel.key, split: levelSplit, parnas_sponsor: sponsor.by, parnas_message: sponsor.message } : {}),
       });
       setDonationId(d.donation_id);
       if (method === "daf") {
@@ -290,6 +302,13 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
 
       {(who === "new" || memberId) && (
         <>
+          {team && (
+            <div className="team-banner">
+              {team.photo_url && <img src={team.photo_url} alt="" />}
+              <span><small>Giving through team</small><strong>{team.name}</strong></span>
+              <button type="button" className="see-all" onClick={() => setTeam(null)}>Remove</button>
+            </div>
+          )}
           <label className="field">{memberId ? "Member" : "Your name"}
             <div className="inline-field" style={{ flexWrap: "nowrap" }}>
               <input value={f.donor_name} onChange={(e) => set("donor_name", e.target.value)} placeholder="Enter your name" required readOnly={!!memberId} style={{ maxWidth: "none" }} />
@@ -307,15 +326,50 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
           {type === "regular" && (
             <>
               <div className="divider" />
-              <span className="flow-label">Donation amount {recurring ? `(each ${everyLabel(frequency)})` : ""}</span>
+              {levels.length > 0 && (
+                <>
+                  <span className="flow-label">Sponsorships</span>
+                  {[levels.filter((l) => l.featured), levels.filter((l) => !l.featured)].filter((g) => g.length).map((group, gi) => (
+                    <div key={gi} className={`sponsor-grid count-${Math.min(group.length, 3)}`}>
+                      {group.map((l) => (
+                        <button key={l.key} type="button" className={`sponsor-tile ${l.featured ? "featured" : ""}`} aria-pressed={level === l.key}
+                          onClick={() => { if (level === l.key) { setLevel(null); return; } setLevel(l.key); setSplitLevel(false); setSelected(null); setCustom(""); setFrequency("one_time"); }}>
+                          <strong>{l.label}</strong>
+                          <span className="sponsor-amount">{tileText(l, money).big}</span>
+                          {tileText(l, money).small && <small>{tileText(l, money).small}</small>}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                  {chosenLevel && (
+                    <div className="sponsor-panel">
+                      {monthlyOnly(chosenLevel) && <p className="muted" style={{ margin: "2px 0 8px" }}>{money(perPayment(chosenLevel), perPayment(chosenLevel) % 1 ? 2 : 0)} a month for {chosenLevel.payments} months ({money(chosenLevel.amount)} total). The first payment is today.</p>}
+                      {Number(chosenLevel.payments) > 1 && !monthlyOnly(chosenLevel) && (
+                        <div className="option-grid two">
+                          <button type="button" className="option" aria-pressed={!splitLevel} onClick={() => setSplitLevel(false)}>Pay {money(chosenLevel.amount)} now</button>
+                          <button type="button" className="option" aria-pressed={splitLevel} onClick={() => setSplitLevel(true)}>{chosenLevel.payments} monthly × {money(perPayment(chosenLevel), perPayment(chosenLevel) % 1 ? 2 : 0)}</button>
+                        </div>
+                      )}
+                      <div className="field-grid">
+                        <label className="field">Sponsored by (optional)<input value={sponsor.by} onChange={(e) => setSponsor({ ...sponsor, by: e.target.value })} maxLength={200} placeholder="e.g. The Cohen Family" /></label>
+                        <label className="field">Dedication message (optional)<input value={sponsor.message} onChange={(e) => setSponsor({ ...sponsor, message: e.target.value })} maxLength={300} placeholder="e.g. L’iluy nishmas…" /></label>
+                      </div>
+                      <button type="button" className="see-all" onClick={() => setLevel(null)}>Give a different amount instead</button>
+                    </div>
+                  )}
+                </>
+              )}
+              {!chosenLevel && <>
+              <span className="flow-label">{levels.length ? "Or choose an amount" : "Donation amount"} {recurring ? `(each ${everyLabel(frequency)})` : ""}</span>
               <div className={`option-grid ${quick.length === 4 ? "four" : ""}`}>
                 {quick.map((amt) => (
                   <button key={amt} type="button" className="option" aria-pressed={selected === amt && !custom} onClick={() => { setSelected(amt); setCustom(""); }}>{money(amt)}</button>
                 ))}
               </div>
               <label className="field">Other amount ($)<input type="number" min="1" step="0.01" inputMode="decimal" value={custom} onChange={(e) => { setCustom(e.target.value); setSelected(null); }} placeholder="Enter amount" /></label>
+              </>}
 
-              {campaign.allow_recurring && (
+              {campaign.allow_recurring && !chosenLevel && (
                 <>
                   <span className="flow-label">Frequency</span>
                   <div className="option-grid four">
@@ -334,6 +388,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
                 </>
               )}
 
+              {!chosenLevel && <>
               <span className="flow-label">Dedication (optional)</span>
               <div className="option-grid">
                 {[["none", "None"], ["in_honor", "In honor of"], ["in_memory", "In memory of"]].map(([v, label]) => (
@@ -341,6 +396,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
                 ))}
               </div>
               {f.dedication_type !== "none" && <label className="field">Name<input value={f.dedication_message} onChange={(e) => set("dedication_message", e.target.value)} maxLength={300} /></label>}
+              </>}
             </>
           )}
 
@@ -398,7 +454,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
 
           {error && <p className="note error">{error}</p>}
           <button type="submit" disabled={busy} className={`ner-btn wide ${type === "spin_raffle" ? "" : "gold"}`} style={{ marginTop: 16, minHeight: 56, fontSize: 16 }}>
-            {busy ? <Loader2 size={18} className="animate-spin" /> : type === "spin_raffle" ? `Authorize card (up to ${money(tickets)})` : type === "membership" ? `Join${tier ? ` · ${tier.name}` : ""}` : kiosk && method === "card" ? "Continue to card reader" : `Donate${amount > 0 ? ` ${money(amount, amount % 1 ? 2 : 0)}` : ""}`}
+            {busy ? <Loader2 size={18} className="animate-spin" /> : type === "spin_raffle" ? `Authorize card (up to ${money(tickets)})` : type === "membership" ? `Join${tier ? ` · ${tier.name}` : ""}` : kiosk && method === "card" ? "Continue to card reader" : levelSplit ? `Donate ${money(perPayment(chosenLevel), perPayment(chosenLevel) % 1 ? 2 : 0)}/mo × ${chosenLevel.payments}` : `Donate${amount > 0 ? ` ${money(amount, amount % 1 ? 2 : 0)}` : ""}`}
             {!busy && <ArrowRight size={18} />}
           </button>
           {!kiosk && method === "card" && <p className="muted center" style={{ fontSize: 12, marginTop: 8 }}>You’ll enter your card on Stripe’s secure checkout page.</p>}

@@ -38,6 +38,17 @@ Webhook events needed: `checkout.session.completed`, `payment_intent.succeeded`,
 2. Add an `org_invites` row with the customer's email; they sign in at `/login`.
 3. They finish Settings (Stripe, logo, colors) and create campaigns.
 
+## Teams and sponsorship levels
+- **Teams** (Admin > Teams): each team has a photo, a goal and a "Donate to this team" link; gifts through it are credited to the team.
+- **Sponsorship levels** (Admin > Campaigns, regular campaigns): big tiles such as "Parnes Hayom $180 or 12 x $15". Options per level: number of payments, "monthly only", "featured" (top row), and the wording shown on the screen.
+
+## Moving a customer in from Base44 (keys never pass through anyone's hands)
+1. Create the organization and its campaign (set the campaign's `legacy_names` to the old campaign labels, `''` for unlabeled).
+2. Make a one-time token (`secret_import_token` as the owner, or insert its SHA-256 with `create_secret_import`), save it on the Base44 app as the secret `NER_MEDIA_IMPORT_TOKEN`.
+3. Add a temporary Base44 function that posts `{ action: "import_base44", token, donations, teams, secrets }` here, run it once, then delete it and the secret.
+   This saves the Stripe and Donors Fund keys, creates the Stripe webhook, picks up a card reader, and imports donations and teams (safe to run again with a new token).
+4. Run `reconcile_stripe` (owner, or with another one-time token): links old checkouts and subscriptions, records past monthly charges, cancels abandoned checkouts and fixes pledge end dates.
+
 ## Subdomains (one-time Cloudflare setup)
 - DNS record: type `AAAA`, name `*`, content `100::`, proxied.
 - Workers Routes on nermediagroup.com: `*.nermediagroup.com/*` -> worker `ner-fundraising`, and `www.nermediagroup.com/*` -> None (keeps the sales site).

@@ -254,10 +254,11 @@ export function stripeMetadata(d: any, campaignName: string) {
   };
 }
 
-// Pledges stop after the agreed number of payments: cancel one day after the last one is due.
+// Pledges stop after the agreed number of payments: cancel exactly at the end of the last paid period.
+// (Ending on a period boundary means Stripe neither bills again nor leaves a leftover proration credit.)
 export function pledgeCancelAt(firstChargeAfter: Date, remainingPayments: number, interval?: string | null): number {
-  const last = addMonths(firstChargeAfter, (remainingPayments - 1) * intervalMonths(interval));
-  return Math.floor(last.getTime() / 1000) + 86400;
+  const end = addMonths(firstChargeAfter, remainingPayments * intervalMonths(interval));
+  return Math.floor(end.getTime() / 1000);
 }
 
 // After a recurring pledge is charged on the card reader, turn the saved card into a subscription
