@@ -41,7 +41,14 @@ export function DonatePage() {
     <SiteLayout nav={false}>
       <div className="wrap screen">
         <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> Back to {campaign.name}</Link>
-        <Subhead label={org.name} title={title} />
+        {campaign.type === "regular"
+          ? (
+            <header className="subhead">
+              <p style={{ fontFamily: "var(--heading)", fontSize: "clamp(22px,2.6vw,32px)", fontWeight: 500, lineHeight: 1.1, marginBottom: 6 }}>Yes! I would like to support</p>
+              <h1>{org.name}!</h1>
+            </header>
+          )
+          : <Subhead label={org.name} title={title} />}
         <div className="screen-grid checkout-grid">
           <section className="panel">
             {!open ? (
