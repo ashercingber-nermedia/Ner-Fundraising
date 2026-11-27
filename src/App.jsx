@@ -12,6 +12,7 @@ import { Campaigns, Members, Settings } from "@/pages/admin/Manage";
 import Setup from "@/pages/admin/Setup";
 import CreatePoster from "@/pages/admin/CreatePoster";
 import Teams from "@/pages/admin/Teams";
+import ClassicHome from "@/pages/ClassicHome";
 
 function Message({ title, children }) {
   return <CenterMessage title={title}>{children}</CenterMessage>;
@@ -47,10 +48,11 @@ function Site() {
   if (org.status === "pending" && !isAdmin && !adminPath) {
     return <Message title={`${org.name}`}>This fundraising site is being set up. Please check back soon.</Message>;
   }
+  const classic = org.theme?.layout === "classic";
   return (
     <Routes>
-      <Route path="/" element={<OrgHome />} />
-      <Route path="/screen" element={<ProjectorPage />} />
+      <Route path="/" element={classic ? <ClassicHome /> : <OrgHome />} />
+      <Route path="/screen" element={classic ? <ClassicHome /> : <ProjectorPage />} />
       <Route path="/c/:slug" element={<CampaignPage />} />
       <Route path="/c/:slug/screen" element={<ProjectorPage />} />
       <Route path="/c/:slug/donate" element={<DonatePage />} />
