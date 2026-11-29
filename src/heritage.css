@@ -176,7 +176,7 @@ button.member-row:hover{background:var(--paper)}
 @media(max-width:480px){.kiosk-choice{grid-template-columns:1fr}.kiosk-choice button{min-height:82px}.field-grid{gap:8px}.tier-grid{gap:10px}.projector-toolbar .ner-btn{font-size:11px;padding-inline:8px}.projector-page .eyebrow{font-size:8px}.projector-main .eyebrow{font-size:1.5cqw}.projector-entry{gap:3px}}
 
 /* ───── Ner Media additions ───── */
-.ner{--ink:rgb(var(--brand-rgb));--accent:rgb(var(--gold-rgb));--paper:rgb(var(--canvas-rgb));--heading:'Cormorant Garamond',Georgia,serif;--body:'Inter',system-ui,sans-serif;--line:rgb(var(--brand-rgb) / .13);--muted:rgb(var(--brand-rgb) / .72)}
+.ner{--ink:rgb(var(--brand-rgb));--accent:rgb(var(--gold-rgb));--paper:rgb(var(--canvas-rgb));--heading:var(--org-heading,'Cormorant Garamond',Georgia,serif);--body:'Inter',system-ui,sans-serif;--line:rgb(var(--brand-rgb) / .13);--muted:rgb(var(--brand-rgb) / .72)}
 .ner a{color:inherit;text-decoration:none}
 .ner .ner-btn.gold{color:#141214}
 .ner .ner-btn{cursor:pointer}

@@ -41,7 +41,9 @@ async function resolveOrg() {
     return slug ? await bySlug(slug) : null;
   }
   if (host.endsWith(`.${PLATFORM_DOMAIN}`)) {
-    return await bySlug(host.slice(0, -(PLATFORM_DOMAIN.length + 1)));
+    const found = await bySlug(host.slice(0, -(PLATFORM_DOMAIN.length + 1)));
+    if (found) return found;
+    // An extra address listed in the organization's domains (e.g. phkollel.nermediagroup.com)
   }
   const { data: byHost } = await supabase.from("organizations").select("*").contains("domains", [host]).limit(1);
   return byHost?.[0] || null;
@@ -68,6 +70,9 @@ export function OrgProvider({ children }) {
     const t = org.theme || {};
     const root = document.documentElement.style;
     root.setProperty("--brand-rgb", hexToRgb(t.brand, "15 23 42"));
+    // Optional heading font per organization (must be loaded in index.html), e.g. theme.heading_font = "Frank Ruhl Libre"
+    if (/^[A-Za-z0-9 ]{2,40}$/.test(t.heading_font || "")) root.setProperty("--org-heading", `'${t.heading_font}', Georgia, serif`);
+    else root.removeProperty("--org-heading");
     root.setProperty("--gold-rgb", hexToRgb(t.accent, "197 160 89"));
     root.setProperty("--canvas-rgb", hexToRgb(t.canvas, "248 245 240"));
     document.title = org.name;
