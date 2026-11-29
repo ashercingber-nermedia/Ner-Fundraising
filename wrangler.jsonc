@@ -2,6 +2,8 @@
   // Cloudflare Workers static site: serve the built files, and send every page address to the app
   "name": "ner-fundraising",
   "compatibility_date": "2026-11-01",
+  // Build the site before every deploy, even if the dashboard has no build command
+  "build": { "command": "npm run build" },
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
