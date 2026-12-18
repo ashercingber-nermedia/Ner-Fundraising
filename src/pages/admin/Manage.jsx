@@ -352,7 +352,7 @@ export function Settings() {
               <p className="text-xs text-gray-500 break-all">In Stripe, add a webhook to: <strong>{pay.webhook_url}</strong><br />Events: checkout.session.completed, payment_intent.succeeded, invoice.payment_succeeded, customer.subscription.deleted</p>
             </div>
           </details>
-          {key("stripe_reader_id", "Card reader ID (tmr_...)", false, "text")}
+          <ReaderSetup org={org} onChange={() => { refetchPay(); reloadOrg(); }} />
           <Button className="bg-brand hover:bg-brand/90" onClick={() => saveKeys()}>Save payment settings</Button>
         </>}
       </CardContent></Card>
@@ -384,6 +384,47 @@ export function Settings() {
           {kioskUrl && <div className="flex gap-2"><Input readOnly value={kioskUrl} /><Button size="icon" variant="outline" onClick={() => { navigator.clipboard?.writeText(kioskUrl); toast.success("Copied"); }}><Copy className="w-4 h-4" /></Button></div>}
         </div>
       </CardContent></Card>
+    </div>
+  );
+}
+
+const StatusLine = ({ ok, children }) => <p className={`text-sm flex items-center gap-1 ${ok ? "text-green-700" : "text-amber-700"}`}>{ok ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}{children}</p>;
+
+// Card reader: shows the linked reader, pairs a new one with the code the reader shows, or picks one already in the Stripe account.
+function ReaderSetup({ org, onChange }) {
+  const [info, setInfo] = useState(null);
+  const [status, setStatus] = useState(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    try { setInfo(await api(null, { org_id: org.id }, "reader-setup")); } catch (e) { setInfo({ error: e.message, readers: [] }); }
+    try { setStatus(await api("reader_status", { org_id: org.id })); } catch { setStatus(null); }
+  };
+  useEffect(() => { load(); }, [org.id]);
+  const pair = async (body) => {
+    setBusy(true);
+    try { await api(null, { org_id: org.id, ...body }, "reader-setup"); toast.success("Card reader linked"); setCode(""); await load(); onChange?.(); }
+    catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
+  };
+  const current = info?.readers?.find((r) => r.id === info.current);
+  return (
+    <div className="border rounded-md p-3 space-y-3">
+      <p className="text-sm font-medium text-brand">Card reader</p>
+      {info?.error && <p className="text-xs text-red-600">{info.error}</p>}
+      {info && !info.error && (current
+        ? <StatusLine ok={status?.online}>{current.label} is linked{status?.online ? " and online" : status ? ` (${status.status === "offline" ? "offline: turn it on and connect it to Wi-Fi" : status.status})` : ""}</StatusLine>
+        : <StatusLine ok={false}>No card reader linked yet</StatusLine>)}
+      {info?.readers?.filter((r) => r.id !== info.current).map((r) => (
+        <div key={r.id} className="flex items-center justify-between text-sm"><span>{r.label} <span className="text-gray-500">({r.status})</span></span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => pair({ reader_id: r.id })}>Use this reader</Button></div>
+      ))}
+      <div className="space-y-1">
+        <Label className="text-xs">Pair a reader: on the reader, open Settings → Generate pairing code, then type the code here</Label>
+        <div className="flex gap-2"><Input placeholder="e.g. apple-grape-orange" value={code} onChange={(e) => setCode(e.target.value)} />
+          <Button className="bg-brand hover:bg-brand/90" disabled={busy || !code.trim()} onClick={() => pair({ code })}>{busy ? "Pairing…" : "Pair reader"}</Button></div>
+        <p className="text-xs text-gray-500">A reader can belong to only one Stripe account. If it was used with another account, delete it there first (Stripe → Terminal → Readers).</p>
+      </div>
     </div>
   );
 }

@@ -6,10 +6,10 @@ const KEY = import.meta.env.VITE_SUPABASE_KEY;
 export const supabase = createClient(URL, KEY);
 
 // Calls the server. Everything involving money goes through here, never straight to the database.
-export async function api(action, payload = {}) {
+export async function api(action, payload = {}, fn = "api") {
   const { data } = await supabase.auth.getSession();
   const token = data?.session?.access_token;
-  const res = await fetch(`${URL}/functions/v1/api`, {
+  const res = await fetch(`${URL}/functions/v1/${fn}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
