@@ -18,7 +18,7 @@ Three campaign types: regular, spin raffle, membership.
 | `/` and `/c/<campaign>` | Campaign screen (projector / landing page) |
 | `/c/<campaign>/donate` | Donate, join, or spin |
 | `/kiosk?key=...` | Tablet + card reader screen (link comes from Admin > Settings) |
-| `/admin` | Dashboard, donations, campaigns, members, poster, settings |
+| `/admin` | Dashboard, donations, campaigns, members, texts, poster, settings |
 | `/login` | Admin sign-in by emailed link |
 
 Old Base44 addresses (`/Donate`, `/DonateProspectHeights`, `/SetupRecurring?token=...`) redirect to the new ones.
@@ -59,3 +59,11 @@ Webhook events needed: `checkout.session.completed`, `payment_intent.succeeded`,
 |---|---|
 | `DONORS_FUND_API_KEY`, `DONORS_FUND_VALIDATION_TOKEN` | One Donors Fund integration key for every organization (they only enter their charity account number) |
 | `PLATFORM_DOMAIN` | Defaults to `nermediagroup.com` |
+
+## Texts (group texting through Connext)
+Admin > Texts shows every text to and from the organization's Connext number, with a box to text the whole group or one person.
+- Server: Supabase function `texts` (source in `supabase/functions/texts`, deployed with JWT checks off; it checks admins itself).
+- **Start receiving texts** makes a Connext webhook to `<supabase>/functions/v1/texts/connext-webhook?org=<slug>` (signed; secret kept in `org_secrets`).
+  Each text from someone in the group goes on to the rest of the group. "called 12", "12 pledged 5000", "12 money in", "I'll collect 12" update the call list; "list" and "mine" text back the list.
+- The group and the list come from a Google Sheet through a small Apps Script ("sheet bridge") that runs every minute with the sheet key made on the Texts page:
+  it pulls `texts_sheet_pending`, writes those updates into the sheet, then posts `texts_sheet_sync` with its Callers tab and list. Changes people make on the sheet go to the group as a "List update" text.

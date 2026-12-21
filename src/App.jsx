@@ -12,6 +12,7 @@ import { Campaigns, Members, Settings } from "@/pages/admin/Manage";
 import Setup from "@/pages/admin/Setup";
 import CreatePoster from "@/pages/admin/CreatePoster";
 import Teams from "@/pages/admin/Teams";
+import Texts from "@/pages/admin/Texts";
 import ClassicHome from "@/pages/ClassicHome";
 
 function Message({ title, children }) {
@@ -70,6 +71,7 @@ function Site() {
         <Route path="campaigns" element={<Campaigns />} />
         <Route path="teams" element={<Teams />} />
         <Route path="members" element={<Members />} />
+        <Route path="texts" element={<Texts />} />
         <Route path="settings" element={<Settings />} />
         <Route path="poster" element={<CreatePoster />} />
       </Route>

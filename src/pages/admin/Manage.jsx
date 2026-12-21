@@ -362,8 +362,8 @@ export function Settings() {
           {key("donors_fund_api_key", "Donors Fund API key", pay.donors_fund.api_key)}
           {key("donors_fund_validation_token", "Donors Fund validation token", pay.donors_fund.token)}
           {key("donors_fund_account_number", "Donors Fund account number", false, "text")}
-          {key("connext_api_key", "Connext API key (text alert when a card donation comes in)", pay.connext.api_key)}
-          {key("connext_group", "Connext group number", false, "text")}
+          {key("connext_api_key", "Connext API key (for Texts, and for donation alerts)", pay.connext.api_key)}
+          {key("connext_group", "Connext group number for donation alerts", false, "text")}
           <Button className="bg-brand hover:bg-brand/90" onClick={() => saveKeys()}>Save</Button>
         </>}
       </CardContent></Card>
