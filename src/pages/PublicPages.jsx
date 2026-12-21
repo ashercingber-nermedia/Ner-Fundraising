@@ -14,6 +14,37 @@ import { api, money, supabase } from "@/lib/supabase";
 import { sponsorLabel } from "@/lib/sponsor";
 import { useQuery } from "@tanstack/react-query";
 
+// A team by its id, its name ("brain-builders") or its id from the old site.
+async function findTeam(orgId, ref) {
+  const q = supabase.from("teams").select("id, name, photo_url, campaign_id, legacy_id").eq("org_id", orgId).eq("is_active", true);
+  if (/^[0-9a-f-]{36}$/i.test(ref)) { const { data } = await q.eq("id", ref).maybeSingle(); return data || null; }
+  const { data: all } = await q;
+  const r = String(ref).toLowerCase();
+  return (all || []).find((t) => teamSlug(t.name) === r) || (all || []).find((t) => t.legacy_id === ref) || null;
+}
+
+// Short links: /team/brain-builders and /donate open the right donate page.
+export function TeamLink() {
+  const { ref } = useParams();
+  const { search } = useLocation();
+  const { org } = useOrg();
+  const { campaigns, defaultCampaign, isLoading } = useCampaigns();
+  const { data: team, isLoading: teamLoading } = useQuery({ queryKey: ["team-ref", org.id, ref], queryFn: () => findTeam(org.id, ref) });
+  if (isLoading || teamLoading) return <Spinner />;
+  const own = team && campaigns.find((c) => c.id === team.campaign_id && c.is_active);
+  const c = own || defaultCampaign;
+  if (!c) return <Navigate to="/" replace />;
+  const extra = search.replace(/^\?/, "");
+  return <Navigate to={`/c/${c.slug}/donate?team=${encodeURIComponent(ref)}${extra ? `&${extra}` : ""}`} replace />;
+}
+
+export function DefaultDonate() {
+  const { search } = useLocation();
+  const { defaultCampaign, isLoading } = useCampaigns();
+  if (isLoading) return <Spinner />;
+  return <Navigate to={defaultCampaign ? `/c/${defaultCampaign.slug}/donate${search}` : "/"} replace />;
+}
+
 // ───────────── Donate (web) ─────────────
 export function DonatePage() {
   const { slug } = useParams();
@@ -26,13 +57,7 @@ export function DonatePage() {
   const teamRef = params.get("team");
   const { data: team, isLoading: teamLoading } = useQuery({
     queryKey: ["team-ref", org.id, teamRef], enabled: !!teamRef,
-    queryFn: async () => {
-      const q = supabase.from("teams").select("id, name, photo_url, campaign_id, legacy_id").eq("org_id", org.id).eq("is_active", true);
-      if (/^[0-9a-f-]{36}$/i.test(teamRef)) { const { data } = await q.eq("id", teamRef).maybeSingle(); return data || null; }
-      const { data: all } = await q;
-      const ref = teamRef.toLowerCase();
-      return (all || []).find((t) => teamSlug(t.name) === ref) || (all || []).find((t) => t.legacy_id === teamRef) || null;
-    },
+    queryFn: () => findTeam(org.id, teamRef),
   });
   if (isLoading || (teamRef && teamLoading)) return <Spinner />;
   if (!campaign || !campaign.is_active) return <SiteLayout><div className="wrap center-page"><div className="panel"><h2>This campaign is not available</h2><Link to="/" className="ner-btn">Back to home</Link></div></div></SiteLayout>;

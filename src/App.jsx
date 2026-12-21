@@ -4,7 +4,7 @@ import { Toaster } from "sonner";
 import { queryClientInstance } from "@/lib/query-client";
 import { OrgProvider, PLATFORM_HOME, Spinner, isPlatformHost, useOrg } from "@/lib/org";
 import CampaignPage, { OrgHome, ProjectorPage } from "@/pages/OrgPages";
-import { AllDonationsPage, CenterMessage, DonatePage, KioskPage, LegacyRedirect, LoginPage, ThankYouPage } from "@/pages/PublicPages";
+import { AllDonationsPage, CenterMessage, DefaultDonate, DonatePage, KioskPage, TeamLink, LegacyRedirect, LoginPage, ThankYouPage } from "@/pages/PublicPages";
 import { PlatformPage, StartPage } from "@/pages/PlatformPages";
 import SetupRecurring from "@/pages/SetupRecurring";
 import { AdminLayout, Dashboard, Donations } from "@/pages/admin/Admin";
@@ -57,6 +57,8 @@ function Site() {
       <Route path="/c/:slug" element={<CampaignPage />} />
       <Route path="/c/:slug/screen" element={<ProjectorPage />} />
       <Route path="/c/:slug/donate" element={<DonatePage />} />
+      <Route path="/team/:ref" element={<TeamLink />} />
+      <Route path="/donate" element={<DefaultDonate />} />
       <Route path="/c/:slug/all" element={<AllDonationsPage />} />
       <Route path="/all" element={<AllDonationsPage />} />
       <Route path="/thank-you" element={<ThankYouPage />} />

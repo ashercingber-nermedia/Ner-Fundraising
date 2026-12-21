@@ -82,7 +82,7 @@ export default function Teams() {
         {teams.map((x, i) => {
           const r = raised(x.id);
           const campaign = campaigns.find((c) => c.id === x.campaign_id);
-          const link = `${window.location.origin}/c/${(campaign || campaigns.find((c) => c.is_default) || campaigns[0])?.slug}/donate?team=${teamRef(x, teams)}`;
+          const link = `${window.location.origin}/team/${teamRef(x, teams)}`;
           return (
             <Card key={x.id} className={x.is_active ? "" : "opacity-50"}>
               <CardContent className="p-3 flex items-center gap-3 flex-wrap">
