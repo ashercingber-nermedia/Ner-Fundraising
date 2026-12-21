@@ -22,7 +22,7 @@ export function useTeams() {
   });
 }
 
-const BLANK = { name: "", goal: 1000, campaign_id: "", photo_url: "", is_active: true };
+const BLANK = { name: "", goal: "", campaign_id: "", photo_url: "", is_active: true };
 
 // ───────────── Fundraising teams: each one gets a card with its own goal and "Donate to this team" button ─────────────
 export default function Teams() {
@@ -47,9 +47,9 @@ export default function Teams() {
   const save = async (e) => {
     e.preventDefault();
     if (!t.name.trim()) return toast.error("Enter the team's name.");
-    if (!(Number(t.goal) > 0)) return toast.error("Enter a goal.");
+    if (t.goal !== "" && t.goal != null && !(Number(t.goal) > 0)) return toast.error("Enter a goal above $0, or leave it blank.");
     setBusy(true);
-    const row = { org_id: org.id, name: t.name.trim(), goal: Number(t.goal), campaign_id: t.campaign_id || null, photo_url: t.photo_url || null, is_active: !!t.is_active };
+    const row = { org_id: org.id, name: t.name.trim(), goal: Number(t.goal) > 0 ? Number(t.goal) : null, campaign_id: t.campaign_id || null, photo_url: t.photo_url || null, is_active: !!t.is_active };
     const res = t.id ? await supabase.from("teams").update(row).eq("id", t.id) : await supabase.from("teams").insert({ ...row, sort_order: teams.length });
     setBusy(false);
     if (res.error) return toast.error(res.error.message);
@@ -88,8 +88,8 @@ export default function Teams() {
                 {x.photo_url ? <img src={x.photo_url} alt="" className="w-16 h-16 rounded object-cover" /> : <div className="w-16 h-16 rounded bg-brand/10" />}
                 <div className="flex-1 min-w-[180px]">
                   <p className="font-semibold text-brand">{x.name}{!x.is_active && " (hidden)"}</p>
-                  <p className="text-sm text-brand/70">{money(r)} of {money(x.goal)} · {campaign ? campaign.name : "all campaigns"}</p>
-                  <div className="h-1.5 bg-brand/10 rounded-full overflow-hidden mt-1 max-w-xs"><div className="h-full bg-gold" style={{ width: `${Math.min((r / Number(x.goal)) * 100, 100)}%` }} /></div>
+                  <p className="text-sm text-brand/70">{money(r)}{Number(x.goal) > 0 ? ` of ${money(x.goal)}` : " raised"} · {campaign ? campaign.name : "all campaigns"}</p>
+                  {Number(x.goal) > 0 && <div className="h-1.5 bg-brand/10 rounded-full overflow-hidden mt-1 max-w-xs"><div className="h-full bg-gold" style={{ width: `${Math.min((r / Number(x.goal)) * 100, 100)}%` }} /></div>}
                 </div>
                 <div className="flex gap-1 flex-wrap">
                   <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} title="Move up">↑</Button>
@@ -110,7 +110,7 @@ export default function Teams() {
           <CardContent>
             <form onSubmit={save} className="space-y-3">
               <div><Label>Team name</Label><Input value={t.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Ezriel Shulman & Menachem Tessler" maxLength={200} required /></div>
-              <div><Label>Goal ($)</Label><Input type="number" min="1" step="1" value={t.goal} onChange={(e) => set("goal", e.target.value)} required /></div>
+              <div><Label>Goal ($) <span className="font-normal text-brand/50">optional</span></Label><Input type="number" min="1" step="1" placeholder="No goal, show amount raised" value={t.goal ?? ""} onChange={(e) => set("goal", e.target.value)} /></div>
               <div><Label>Campaign</Label>
                 <select className={selectCls + " w-full"} value={t.campaign_id} onChange={(e) => set("campaign_id", e.target.value)}>
                   <option value="">Every campaign</option>

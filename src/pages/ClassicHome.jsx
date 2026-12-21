@@ -99,14 +99,14 @@ export default function ClassicHome() {
             <h2 className="mb-4 text-xl font-semibold text-brand">Fundraising Teams</h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {teams.map((t) => {
-                const tp = Math.min(100, (Number(t.raised) / Number(t.goal)) * 100);
+                const tg = Number(t.goal) > 0, tp = tg ? Math.min(100, (Number(t.raised) / Number(t.goal)) * 100) : 0;
                 return (
                   <div key={t.id} className="overflow-hidden rounded-xl border border-gold/30 bg-white shadow-sm">
                     {t.photo_url && <img src={t.photo_url} alt={t.name} loading="lazy" className="aspect-[16/10] w-full object-cover" />}
                     <div className="space-y-2 p-3 text-brand">
                       <h3 className="break-words text-sm font-semibold leading-tight">{t.name}</h3>
-                      <p className="text-xs"><strong>{money(t.raised)}</strong> raised · {money(t.goal)} goal</p>
-                      <div className="h-2 rounded-full bg-gold/15 overflow-hidden"><div className="h-full bg-gold" style={{ width: `${tp}%` }} /></div>
+                      <p className="text-xs"><strong>{money(t.raised)}</strong> raised{tg ? ` · ${money(t.goal)} goal` : " so far"}</p>
+                      {tg && <div className="h-2 rounded-full bg-gold/15 overflow-hidden"><div className="h-full bg-gold" style={{ width: `${tp}%` }} /></div>}
                       <Link to={`${donateUrl}?team=${t.id}`} className="block w-full rounded-md bg-gold py-1.5 text-center text-xs font-medium text-brand hover:bg-gold/85">Donate to Team</Link>
                     </div>
                   </div>

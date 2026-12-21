@@ -250,8 +250,8 @@ export default function CampaignPage() {
                   <div className="team-photo">{t.photo_url ? <img src={t.photo_url} alt="" loading="lazy" /> : <HandHeart size={34} />}</div>
                   <div className="team-body">
                     <h3>{t.name}</h3>
-                    <div className="goal-line"><strong>{money(t.raised)}</strong><small>of {money(t.goal)}</small></div>
-                    <Progress raised={Number(t.raised)} goal={Number(t.goal)} />
+                    <div className="goal-line"><strong>{money(t.raised)}</strong><small>{Number(t.goal) > 0 ? `of ${money(t.goal)}` : "raised so far"}</small></div>
+                    {Number(t.goal) > 0 && <Progress raised={Number(t.raised)} goal={Number(t.goal)} />}
                     <Link to={`${donateUrl}?team=${t.id}`} className="ner-btn gold">Donate to this team <ArrowRight size={15} /></Link>
                   </div>
                 </div>
@@ -335,7 +335,7 @@ export function ProjectorPage() {
                 {!isSpin && (feed?.teams || []).length > 0 && (
                   <div className="projector-teams">
                     {feed.teams.slice(0, 4).map((t) => (
-                      <div key={t.id}><b>{t.name}</b><span>{money(t.raised)} of {money(t.goal)}</span><Progress raised={Number(t.raised)} goal={Number(t.goal)} /></div>
+                      <div key={t.id}><b>{t.name}</b><span>{money(t.raised)}{Number(t.goal) > 0 ? ` of ${money(t.goal)}` : " raised"}</span>{Number(t.goal) > 0 && <Progress raised={Number(t.raised)} goal={Number(t.goal)} />}</div>
                     ))}
                   </div>
                 )}
