@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { teamSlug } from "@/lib/team";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CircleCheck, Loader2, Mail, ShieldCheck, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,9 +27,11 @@ export function DonatePage() {
   const { data: team, isLoading: teamLoading } = useQuery({
     queryKey: ["team-ref", org.id, teamRef], enabled: !!teamRef,
     queryFn: async () => {
-      const q = supabase.from("teams").select("id, name, photo_url, campaign_id").eq("org_id", org.id).eq("is_active", true);
-      const { data } = await (/^[0-9a-f-]{36}$/i.test(teamRef) ? q.eq("id", teamRef) : q.eq("legacy_id", teamRef)).maybeSingle();
-      return data || null;
+      const q = supabase.from("teams").select("id, name, photo_url, campaign_id, legacy_id").eq("org_id", org.id).eq("is_active", true);
+      if (/^[0-9a-f-]{36}$/i.test(teamRef)) { const { data } = await q.eq("id", teamRef).maybeSingle(); return data || null; }
+      const { data: all } = await q;
+      const ref = teamRef.toLowerCase();
+      return (all || []).find((t) => teamSlug(t.name) === ref) || (all || []).find((t) => t.legacy_id === teamRef) || null;
     },
   });
   if (isLoading || (teamRef && teamLoading)) return <Spinner />;

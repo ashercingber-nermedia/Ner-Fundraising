@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { teamRef } from "@/lib/team";
 import { Link, useParams } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { QRCodeSVG } from "qrcode.react";
@@ -252,7 +253,7 @@ export default function CampaignPage() {
                     <h3>{t.name}</h3>
                     <div className="goal-line"><strong>{money(t.raised)}</strong><small>{Number(t.goal) > 0 ? `of ${money(t.goal)}` : "raised so far"}</small></div>
                     {Number(t.goal) > 0 && <Progress raised={Number(t.raised)} goal={Number(t.goal)} />}
-                    <Link to={`${donateUrl}?team=${t.id}`} className="ner-btn gold">Donate to this team <ArrowRight size={15} /></Link>
+                    <Link to={`${donateUrl}?team=${teamRef(t, feed.teams)}`} className="ner-btn gold">Donate to this team <ArrowRight size={15} /></Link>
                   </div>
                 </div>
               ))}

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { teamRef } from "@/lib/team";
 import { AnimatePresence, motion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { Heart } from "lucide-react";
@@ -107,7 +108,7 @@ export default function ClassicHome() {
                       <h3 className="break-words text-sm font-semibold leading-tight">{t.name}</h3>
                       <p className="text-xs"><strong>{money(t.raised)}</strong> raised{tg ? ` · ${money(t.goal)} goal` : " so far"}</p>
                       {tg && <div className="h-2 rounded-full bg-gold/15 overflow-hidden"><div className="h-full bg-gold" style={{ width: `${tp}%` }} /></div>}
-                      <Link to={`${donateUrl}?team=${t.id}`} className="block w-full rounded-md bg-gold py-1.5 text-center text-xs font-medium text-brand hover:bg-gold/85">Donate to Team</Link>
+                      <Link to={`${donateUrl}?team=${teamRef(t, teams)}`} className="block w-full rounded-md bg-gold py-1.5 text-center text-xs font-medium text-brand hover:bg-gold/85">Donate to Team</Link>
                     </div>
                   </div>
                 );
