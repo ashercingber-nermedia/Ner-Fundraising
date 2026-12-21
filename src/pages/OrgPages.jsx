@@ -32,6 +32,10 @@ export function OrgHome() {
   const words = org.name.trim().split(/\s+/);
   const long = org.name.length > 22;
   const marble = org.theme?.layout === "marble";
+  const [storyOpen, setStoryOpen] = useState(false);
+  const paras = (org.about_text || "").split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  const longStory = (org.about_text || "").length > 220;
+  const phoneSafe = (text) => text.split(/(\(?\d{3}\)?[ -.]?\d{3}-\d{4})/).map((part, k) => (k % 2 ? <span key={k} style={{ whiteSpace: "nowrap" }}>{part}</span> : part));
   return (
     <SiteLayout>
       <section className={`org-hero${marble ? " marble" : ""}`}>
@@ -42,9 +46,17 @@ export function OrgHome() {
             {marble ? (
               <>
                 {org.theme?.hebrew_name && <div className="hero-hebrew" dir="rtl" lang="he">{org.theme.hebrew_name}</div>}
-                <h1>{org.name}</h1>
+                <h1>{org.theme?.hero_title || org.name}</h1>
                 <div className="hero-rule" />
-                {org.about_text && <p>{org.about_text.split(/(\(?\d{3}\)?[ -.]?\d{3}-\d{4})/).map((part, k) => (k % 2 ? <span key={k} style={{ whiteSpace: "nowrap" }}>{part}</span> : part))}</p>}
+                {org.about_text && !longStory && <p>{phoneSafe(org.about_text)}</p>}
+                {org.about_text && longStory && (
+                  <>
+                    <div id="hero-story" className={`hero-story${storyOpen ? "" : " closed"}`}>
+                      {paras.map((t, i) => <p key={i} className={/[a-z]/.test(t) ? "" : "shout"}>{phoneSafe(t)}</p>)}
+                    </div>
+                    <button type="button" className="story-more" aria-expanded={storyOpen} aria-controls="hero-story" onClick={() => setStoryOpen((o) => !o)}>{storyOpen ? "Read less" : "Read more"}</button>
+                  </>
+                )}
               </>
             ) : (
               <>
