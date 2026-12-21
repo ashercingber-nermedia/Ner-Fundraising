@@ -138,7 +138,130 @@ export default function CampaignPage() {
         {isSpin && c.raffle_winner && (
           <div className="winner"><Trophy size={34} /><div><div className="eyebrow">Raffle winner</div><strong>{c.raffle_winner.display_name}</strong></div></div>
         )}
-        <div className="screen-grid campaign-detail">
+        {(feed?.teams || []).length > 0 ? (
+          // With teams: the teams list sits beside the total, and the giving box goes under it
+          <div className="screen-grid campaign-detail with-teams">
+            <div className="detail-col">
+            <section className="panel impact-panel">
+              <div className="eyebrow">{typeTag[c.type]}</div>
+              <h1>{c.name}</h1>
+              {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
+              {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
+              <div className="impact-number">{money(raised)}</div>
+              <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
+              {goal > 0 && <Progress raised={raised} goal={goal} />}
+              <div className="goal-line">{goal > 0 && <span>{Math.round((raised / goal) * 100)}% funded</span>}<span>{counts}</span></div>
+              {c.tag_labels?.length > 0 && <div className="raffle-facts" style={{ gridTemplateColumns: `repeat(${Math.min(c.tag_labels.length, 4)},minmax(0,1fr))` }}>{c.tag_labels.map((t) => <div key={t} style={{ background: "#ffffff14", borderColor: "#ffffff33", color: "#fff" }}><small style={{ color: "#f3e8d2", fontSize: 12, fontWeight: 700 }}>{t}</small></div>)}</div>}
+            </section>
+            <section className="panel">
+              <div className="eyebrow">Our community</div>
+              <h2>{isMember ? "Members" : isSpin ? "Recent spins" : "Recent donors"}</h2>
+              <div className="member-list">
+                {donations.slice(0, 6).map((d) => (
+                  <div className="member-row donor-row" key={d.id}>
+                    <span>{d.display_name}{sponsorLabel(c, d.parnas_type) && <small>{sponsorLabel(c, d.parnas_type)}{d.parnas_sponsor ? ` · ${d.parnas_sponsor}` : ""}</small>}{d.team_name && <span className="team-tag">for {d.team_name}</span>}{(d.parnas_message || dedication(d)) && <span className="ded">{d.parnas_message || dedication(d)}</span>}</span>
+                    <strong>{shown(c, d)}</strong>
+                  </div>
+                ))}
+                {donations.length === 0 && <p className="muted">Be the first to give.</p>}
+              </div>
+              {donations.length > 6 && <Link to={`/c/${c.slug}/all`} className="see-all">See all {donations.length}</Link>}
+            </section>
+            </div>
+            <div className="detail-col">
+            <section className="panel teams-panel side-teams">
+              <div className="eyebrow">Fundraising teams</div>
+              <h2>Give through a team</h2>
+              <div className="team-grid">
+                {feed.teams.map((t) => (
+                  <div className="team-card" key={t.id}>
+                    <div className="team-photo">{t.photo_url ? <img src={t.photo_url} alt="" loading="lazy" /> : <HandHeart size={34} />}</div>
+                    <div className="team-body">
+                      <h3>{t.name}</h3>
+                      <div className="goal-line"><strong>{money(t.raised)}</strong><small>{Number(t.goal) > 0 ? `of ${money(t.goal)}` : "raised so far"}</small></div>
+                      {Number(t.goal) > 0 && <Progress raised={Number(t.raised)} goal={Number(t.goal)} />}
+                      <Link to={`${donateUrl}?team=${teamRef(t, feed.teams)}`} className="ner-btn gold">Donate to this team <ArrowRight size={15} /></Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section className="panel donate-panel">
+              <div className="eyebrow"><HandHeart size={15} /> {isMember ? "Membership" : isSpin ? "Spin raffle" : "Give to this campaign"}</div>
+              {isMember ? (
+                <>
+                  <h2>Choose your level</h2>
+                  <p className="muted">Renews automatically until you cancel.</p>
+                  <div className="tier-list">
+                    {tiers.map((t) => (
+                      <Link key={t.id} to={`${donateUrl}?tier=${t.id}`} className="tier-card">
+                        <strong>{t.name}</strong>
+                        <span>{t.monthly_amount ? `${money(t.monthly_amount)} / month` : `${money(t.yearly_amount)} / year`}</span>
+                        {t.description && <p>{t.description}</p>}
+                      </Link>
+                    ))}
+                    {tiers.length === 0 && <p className="muted">Membership levels are coming soon.</p>}
+                  </div>
+                  <Link to={donateUrl} className="ner-btn gold wide">Find my name or join <ArrowRight size={16} /></Link>
+                </>
+              ) : isSpin ? (
+                <>
+                  <h2>{c.raffle_prize ? `Win: ${c.raffle_prize}` : "One number, one gift"}</h2>
+                  <p className="muted">Spin for a ticket from 1 to {total}. The number you land on is your donation, and each number is sold once. Pay in full or split it monthly.</p>
+                  <div className="raffle-facts">
+                    <div><strong>{total - sold.length}</strong><small>tickets left</small></div>
+                    <div><strong>$1–{total}</strong><small>ticket range</small></div>
+                    <div><strong>$25+</strong><small>monthly option</small></div>
+                  </div>
+                  {c.raffle_winner ? <p className="note">This raffle has been drawn. Thank you to everyone who took part!</p>
+                    : sold.length >= total && total > 0 ? <p className="note">Every ticket has been sold. Thank you!</p>
+                    : <Link to={donateUrl} className="ner-btn spin-button wide">SPIN TO GIVE</Link>}
+                </>
+              ) : (
+                <>
+                  <h2>Make a difference</h2>
+                  {levelsOf(c).length > 0 && (
+                    [levelsOf(c).filter((l) => l.featured), levelsOf(c).filter((l) => !l.featured)].filter((g) => g.length).map((group, gi) => (
+                      <div key={gi} className={`sponsor-grid count-${Math.min(group.length, 3)}`}>
+                        {group.map((l) => (
+                          <Link key={l.key} to={`${donateUrl}?sponsor=${l.key}`} className={`sponsor-tile ${l.featured ? "featured" : ""}`}>
+                            <strong>{l.label}</strong><span className="sponsor-amount">{tileText(l, money).big}</span>
+                            {tileText(l, money).small && <small>{tileText(l, money).small}</small>}
+                          </Link>
+                        ))}
+                      </div>
+                    ))
+                  )}
+                  <p className="muted">{levelsOf(c).length ? "Or choose an amount." : "Choose an amount."}</p>
+                  <div className="option-grid">
+                    {quick.slice(0, 5).map((t) => (
+                      <button key={`${t.amount}${t.monthly ? "m" : ""}`} type="button" className="option" aria-pressed={!custom && amount === t.amount} onClick={() => { setAmount(t.amount); setCustom(""); }}>
+                        {money(t.amount)}{t.monthly ? "/mo" : ""}{t.label && <small>{t.label}</small>}
+                      </button>
+                    ))}
+                    <button type="button" className="option" aria-pressed={!!custom || (amount === "custom")} onClick={() => { setAmount("custom"); }}>Other</button>
+                  </div>
+                  {amount === "custom" && <label className="field">Amount ($)<input autoFocus type="number" inputMode="decimal" min="1" step="0.01" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="0.00" /></label>}
+                  {pick > 0 ? (
+                    <Link className="ner-btn gold wide" to={`${donateUrl}?amount=${pick}${quick.find((t) => t.amount === pick && t.monthly) && !custom ? "&monthly=1" : ""}`}>Donate {money(pick, pick % 1 ? 2 : 0)} <ArrowRight size={16} /></Link>
+                  ) : <Link className="ner-btn gold wide" to={donateUrl}>Donate <ArrowRight size={16} /></Link>}
+                </>
+              )}
+            </section>
+            <section className="panel share-panel">
+              <div className="eyebrow">Spread the word</div>
+              <h2>Share this campaign</h2>
+              <p className="muted">Scan to open this page on a phone.</p>
+              <div className="share-qr" style={{ padding: 8, background: "#fff", width: 150, height: 150 }}><QRCodeSVG value={pageUrl} size={132} fgColor="#101620" /></div>
+              <button className="ner-btn ghost" type="button" onClick={async () => { try { await navigator.clipboard.writeText(pageUrl); setCopied("Link copied"); } catch { setCopied("Copy the address from your browser to share."); } }}>
+                <Link2 size={16} /> Copy campaign link
+              </button>
+              <div className="muted" role="status">{copied}</div>
+            </section>
+            </div>
+          </div>
+        ) : (
+          <div className="screen-grid campaign-detail">
           <section className="panel impact-panel">
             <div className="eyebrow">{typeTag[c.type]}</div>
             <h1>{c.name}</h1>
@@ -150,7 +273,6 @@ export default function CampaignPage() {
             <div className="goal-line">{goal > 0 && <span>{Math.round((raised / goal) * 100)}% funded</span>}<span>{counts}</span></div>
             {c.tag_labels?.length > 0 && <div className="raffle-facts" style={{ gridTemplateColumns: `repeat(${Math.min(c.tag_labels.length, 4)},minmax(0,1fr))` }}>{c.tag_labels.map((t) => <div key={t} style={{ background: "#ffffff14", borderColor: "#ffffff33", color: "#fff" }}><small style={{ color: "#f3e8d2", fontSize: 12, fontWeight: 700 }}>{t}</small></div>)}</div>}
           </section>
-
           <section className="panel donate-panel">
             <div className="eyebrow"><HandHeart size={15} /> {isMember ? "Membership" : isSpin ? "Spin raffle" : "Give to this campaign"}</div>
             {isMember ? (
@@ -213,7 +335,6 @@ export default function CampaignPage() {
               </>
             )}
           </section>
-
           <section className="panel">
             <div className="eyebrow">Our community</div>
             <h2>{isMember ? "Members" : isSpin ? "Recent spins" : "Recent donors"}</h2>
@@ -228,7 +349,6 @@ export default function CampaignPage() {
             </div>
             {donations.length > 6 && <Link to={`/c/${c.slug}/all`} className="see-all">See all {donations.length}</Link>}
           </section>
-
           <section className="panel share-panel">
             <div className="eyebrow">Spread the word</div>
             <h2>Share this campaign</h2>
@@ -239,26 +359,7 @@ export default function CampaignPage() {
             </button>
             <div className="muted" role="status">{copied}</div>
           </section>
-        </div>
-
-        {(feed?.teams || []).length > 0 && (
-          <section className="panel teams-panel">
-            <div className="eyebrow">Fundraising teams</div>
-            <h2>Give through a team</h2>
-            <div className="team-grid">
-              {feed.teams.map((t) => (
-                <div className="team-card" key={t.id}>
-                  <div className="team-photo">{t.photo_url ? <img src={t.photo_url} alt="" loading="lazy" /> : <HandHeart size={34} />}</div>
-                  <div className="team-body">
-                    <h3>{t.name}</h3>
-                    <div className="goal-line"><strong>{money(t.raised)}</strong><small>{Number(t.goal) > 0 ? `of ${money(t.goal)}` : "raised so far"}</small></div>
-                    {Number(t.goal) > 0 && <Progress raised={Number(t.raised)} goal={Number(t.goal)} />}
-                    <Link to={`${donateUrl}?team=${teamRef(t, feed.teams)}`} className="ner-btn gold">Donate to this team <ArrowRight size={15} /></Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+          </div>
         )}
 
         {isSpin && total > 0 && (

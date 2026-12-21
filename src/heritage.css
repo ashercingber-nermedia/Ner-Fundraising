@@ -333,3 +333,9 @@ a.sponsor-tile{text-decoration:none}
 .sponsor-tile.featured[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:2px}
 /* Dark link-buttons keep white text (".ner a" would otherwise color the words like the button) */
 .ner a.ner-btn:not(.ghost):not(.gold){color:#fff}
+/* Campaign page with teams: teams beside the total, giving box underneath */
+.with-teams .detail-col{display:flex;flex-direction:column;gap:22px;min-width:0}
+.side-teams{margin-top:0}
+.side-teams .team-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.side-teams .team-card h3{font-size:17px}
+@media(max-width:760px){.with-teams .detail-col{display:contents}.with-teams .detail-col>*{order:4}.with-teams .detail-col>.impact-panel{order:1}.with-teams .detail-col>.side-teams{order:2}.with-teams .detail-col>.donate-panel{order:3}.with-teams .detail-col>.share-panel{order:5}}
