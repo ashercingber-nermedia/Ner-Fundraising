@@ -25,6 +25,7 @@ function NotAvailable() {
 export function OrgHome() {
   const { org } = useOrg();
   const { campaigns, defaultCampaign, isLoading } = useCampaigns();
+  const [storyOpen, setStoryOpen] = useState(false);
   if (isLoading) return <Spinner />;
   const active = campaigns.filter((c) => c.is_active).sort((a, b) => (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0));
   const hero = org.theme?.hero_image || "/stock/sanctuary.jpg";
@@ -32,7 +33,6 @@ export function OrgHome() {
   const words = org.name.trim().split(/\s+/);
   const long = org.name.length > 22;
   const marble = org.theme?.layout === "marble";
-  const [storyOpen, setStoryOpen] = useState(false);
   const paras = (org.about_text || "").split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
   const longStory = (org.about_text || "").length > 220;
   const phoneSafe = (text) => text.split(/(\(?\d{3}\)?[ -.]?\d{3}-\d{4})/).map((part, k) => (k % 2 ? <span key={k} style={{ whiteSpace: "nowrap" }}>{part}</span> : part));
