@@ -87,11 +87,18 @@ export function DonatePage() {
             ) : <DonateFlow org={org} campaign={campaign} mode="web" resumeSpinId={params.get("spin")} prefill={{ amount: amount > 0 ? amount : null, monthly: params.get("monthly") === "1", tierId: params.get("tier"), sponsorship: params.get("sponsor"), team: team && (!team.campaign_id || team.campaign_id === campaign.id) ? team : null }} />}
           </section>
           <aside className="panel checkout-summary">
-            <div className="eyebrow">{typeTag[campaign.type]}</div>
-            <h2>{campaign.name}</h2>
-            <div className="impact-number" style={{ fontSize: 44 }}>{money(raised)}</div>
-            <p className="muted">{goal > 0 ? `raised of ${money(goal)} goal` : "raised so far"}</p>
-            {goal > 0 && <Progress raised={raised} goal={goal} />}
+            {(() => {
+              // Giving through a team: show the team's own total (and its goal, if it has one)
+              const ft = team && (!team.campaign_id || team.campaign_id === campaign.id) ? (feed?.teams || []).find((x) => x.id === team.id) : null;
+              const r = ft ? Number(ft.raised || 0) : raised, g = ft ? Number(ft.goal || 0) : goal;
+              return <>
+                <div className="eyebrow">{ft ? "Team" : typeTag[campaign.type]}</div>
+                <h2>{ft ? ft.name : campaign.name}</h2>
+                <div className="impact-number" style={{ fontSize: 44 }}>{money(r)}</div>
+                <p className="muted">{g > 0 ? `raised of ${money(g)} goal` : "raised so far"}</p>
+                {g > 0 && <Progress raised={r} goal={g} />}
+              </>;
+            })()}
             {teamRef && !team && <p className="note warn">That team is no longer part of this campaign. Your gift goes to {campaign.name}.</p>}
             <div className="note"><ShieldCheck size={17} style={{ flex: "none" }} /> Card payments are processed securely by Stripe. Your receipt is emailed to you.</div>
             {org.tax_id && <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>{org.legal_name || org.name} · Tax ID {org.tax_id}</p>}
