@@ -43,7 +43,7 @@ export function OrgHome() {
                 {org.theme?.hebrew_name && <div className="hero-hebrew" dir="rtl" lang="he">{org.theme.hebrew_name}</div>}
                 <h1>{org.name}</h1>
                 <div className="hero-rule" />
-                {org.about_text && <p>{org.about_text}</p>}
+                {org.about_text && <p>{org.about_text.split(/(\(?\d{3}\)?[ -.]?\d{3}-\d{4})/).map((part, k) => (k % 2 ? <span key={k} style={{ whiteSpace: "nowrap" }}>{part}</span> : part))}</p>}
               </>
             ) : (
               <>
