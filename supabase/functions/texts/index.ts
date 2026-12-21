@@ -3,7 +3,7 @@
 // and /connext-webhook?org=<slug> for incoming texts.
 import { db, fail, getOrg, HttpError, isUuid } from "./base.ts";
 import {
-  handleConnextWebhook, sheetPending, sheetSync, textsConnect, textsNewSheetKey, textsPreviewList, textsSend, textsSendList, textsStatus,
+  handleConnextWebhook, sheetPending, textsAddContact, sheetSync, textsConnect, textsNewSheetKey, textsPreviewList, textsSend, textsSendList, textsStatus,
 } from "./texts.ts";
 
 const cors = {
@@ -40,6 +40,7 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
   async texts_sheet_key(b, req) { const { org } = await adminOrg(b, req); return textsNewSheetKey(org); },
   async texts_send(b, req) { const { org, user } = await adminOrg(b, req); return textsSend(org, b, user); },
   async texts_preview_list(b, req) { const { org } = await adminOrg(b, req); return textsPreviewList(org); },
+  async texts_add_contact(b, req) { const { org, user } = await adminOrg(b, req); return textsAddContact(org, b, user); },
   async texts_send_list(b, req) { const { org, user } = await adminOrg(b, req); return textsSendList(org, user); },
   // From the Apps Script on the call-list sheet, holding the sheet key made in Admin > Texts.
   async texts_sheet_pending(b) { return sheetPending(b); },

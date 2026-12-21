@@ -78,6 +78,29 @@ async function contactsOf(orgId: string) {
   return (data || []) as { name: string; full_name: string | null; phone: string }[];
 }
 
+/** Adds someone to the group right away and queues them for the sheet's Callers tab. */
+export async function addCaller(org: any, name: string, phone: string, addedBy: string) {
+  const existing = (await contactsOf(org.id)).find((c) => c.phone === phone);
+  if (existing) return { added: false, existing: existing.name };
+  const { error } = await db.from("text_contacts").insert({ org_id: org.id, name, full_name: name, phone });
+  if (error && (error as any).code !== "23505") throw error;
+  await db.from("text_caller_adds").insert({ org_id: org.id, name, phone, added_by: addedBy });
+  return { added: true };
+}
+
+/** "add Moshe Katz 732-555-1234" (name and number in either order). Null when it isn't an add. */
+export function parseAdd(text: string) {
+  const m = /^\s*add\s+(.+)$/is.exec(text);
+  if (!m) return null;
+  const ph = m[1].match(/\+?1?[\s.\-(]*\d{3}[\s.\-)]*\d{3}[\s.\-]*\d{4}/);
+  if (!ph) return null;
+  const phone = phone10(ph[0]);
+  const name = cleanName(m[1].replace(ph[0], " ").replace(/[,;:()]/g, " ").replace(/\b(to the group|please|pls)\b/gi, " "), 60);
+  if (!phone || !name) return null;
+  const nice = name === name.toLowerCase() ? name.replace(/\b[a-z]/g, (c) => c.toUpperCase()) : name;
+  return { name: nice, phone };
+}
+
 /** Sends and records an outgoing text. */
 export async function sendAndRecord(org: any, to: string[], message: string, meta: { to_group: boolean; phone?: string; contact_name?: string; sent_by: string }) {
   const key = await connextKey(org.id);
@@ -284,6 +307,20 @@ async function handleInbound(org: any, key: string | undefined, msgId: string, f
     const error = await blast(key, [from.phone], msg);
     await db.from("text_messages").insert({ org_id: org.id, direction: "out", body: msg, phone: from.phone, contact_name: from.name, recipients: 1, sent_by, status: error ? "failed" : "sent", error });
   };
+  const add = parseAdd(t);
+  if (add) {
+    const r = await addCaller(org, add.name, add.phone, from.name);
+    if (!r.added) {
+      await reply(ascii(`${r.existing} (${add.phone}) is already in the group.`), "auto");
+      await db.from("text_messages").update({ note: "Already in the group" }).eq("id", msgId);
+      return;
+    }
+    const to = [...new Set([...contacts.map((c) => c.phone)])];
+    const msg = ascii(`${from.name} added ${add.name} to the group.`);
+    const error = await blast(key, to, msg);
+    await db.from("text_messages").update({ to_group: true, recipients: to.length, note: `Added ${add.name} to the group`, status: error ? "failed" : "passed on", error }).eq("id", msgId);
+    return;
+  }
   if (cmd === "list" || cmd === "mine") {
     await reply(ascii(listText(rows, cmd === "mine" ? from.name : null)), "auto");
     await db.from("text_messages").update({ note: `Sent ${from.name} ${cmd === "mine" ? "their names" : "the list"}` }).eq("id", msgId);
@@ -320,7 +357,9 @@ export async function sheetPending(b: any) {
   const { org } = await bridgeOrg(b);
   const { data } = await db.from("text_sheet_updates").select("id, num, called, amount, money_in, collects, note")
     .eq("org_id", org.id).is("applied_at", null).order("id").limit(200);
-  return { updates: data || [] };
+  const { data: adds } = await db.from("text_caller_adds").select("id, name, phone")
+    .eq("org_id", org.id).is("applied_at", null).order("id").limit(200);
+  return { updates: data || [], adds: adds || [] };
 }
 
 /** The sheet reports what it applied and sends its list and Callers tab. */
@@ -329,13 +368,17 @@ export async function sheetSync(b: any) {
   const applied = (Array.isArray(b.applied) ? b.applied : []).map(Number).filter(Boolean).slice(0, 500);
   if (applied.length) await db.from("text_sheet_updates").update({ applied_at: new Date().toISOString() }).eq("org_id", org.id).in("id", applied);
 
-  // Callers tab -> contacts
+  const appliedAdds = (Array.isArray(b.applied_adds) ? b.applied_adds : []).map(Number).filter(Boolean).slice(0, 500);
+  if (appliedAdds.length) await db.from("text_caller_adds").update({ applied_at: new Date().toISOString() }).eq("org_id", org.id).in("id", appliedAdds);
+  const { data: waiting } = await db.from("text_caller_adds").select("phone").eq("org_id", org.id).is("applied_at", null);
+
+  // Callers tab -> contacts (people added by text who aren't in the tab yet stay)
   const seen = new Set<string>();
   const contacts = (Array.isArray(b.contacts) ? b.contacts : []).slice(0, 300).map((c: any) => ({
     org_id: org.id, name: cleanName(c?.name), full_name: cleanName(c?.full_name) || null, phone: phone10(c?.phone),
   })).filter((c: any) => c.name && c.phone && !seen.has(c.phone) && seen.add(c.phone));
   if (Array.isArray(b.contacts)) {
-    const keep = contacts.map((c: any) => c.phone);
+    const keep = [...contacts.map((c: any) => c.phone), ...(waiting || []).map((w: any) => w.phone)];
     let del = db.from("text_contacts").delete().eq("org_id", org.id);
     if (keep.length) del = del.not("phone", "in", `(${keep.join(",")})`);
     await del;
@@ -437,4 +480,14 @@ export async function textsPreviewList(org: any) {
   const { rows } = await getList(org.id);
   const text = rows.length ? firstMessage(org, rows) : "";
   return { text, parts: text ? splitText(text).length : 0 };
+}
+
+export async function textsAddContact(org: any, b: any, user: any) {
+  const name = cleanName(b.name, 60);
+  const phone = phone10(b.phone);
+  if (!name) fail(400, "Type the person's name");
+  if (!phone) fail(400, "Type a 10-digit phone number");
+  const r = await addCaller(org, name, phone, user.email || "admin");
+  if (!r.added) fail(400, `${r.existing} already has that number`);
+  return { ok: true };
 }

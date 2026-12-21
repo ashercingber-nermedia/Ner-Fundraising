@@ -37,3 +37,12 @@ create table if not exists public.text_sheet_updates (
 );
 -- RLS on all four; admins can read (private.is_org_admin). Writes only through the texts function.
 -- set_org_secrets also takes connext_webhook_id, connext_webhook_secret and texts_sheet_key_hash.
+
+-- texts_caller_adds: people added by text ("add Name 732-555-1234") or on the Texts page,
+-- waiting to be written into the sheet's Callers tab by the sheet bridge.
+create table if not exists public.text_caller_adds (
+  id bigserial primary key,
+  org_id uuid not null references public.organizations(id) on delete cascade,
+  name text not null, phone text not null check (phone ~ '^\d{10}$'),
+  added_by text, created_at timestamptz not null default now(), applied_at timestamptz
+);

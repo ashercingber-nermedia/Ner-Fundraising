@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle2, Copy, Loader2, Send, Users, XCircle } from "lucide-react";
+import { CheckCircle2, Copy, Loader2, Send, UserPlus, Users, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -62,7 +62,8 @@ export default function Texts() {
       <SetupCard status={status} onChange={refetchStatus} />
       <div className="grid md:grid-cols-[280px_1fr] gap-4">
         <Card className="overflow-hidden">
-          <div className="max-h-[70vh] overflow-y-auto divide-y">
+          <AddPerson org={org} />
+          <div className="max-h-[70vh] overflow-y-auto divide-y border-t">
             {conversations.map((c) => (
               <button key={c.id} onClick={() => setOpen(c.id)} className={`w-full text-left px-3 py-2.5 hover:bg-brand/5 ${open === c.id ? "bg-brand/10" : ""}`}>
                 <div className="flex items-center justify-between gap-2">
@@ -227,5 +228,35 @@ function SetupCard({ status, onChange }) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function AddPerson({ org }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [p, setP] = useState({ name: "", phone: "" });
+  const [busy, setBusy] = useState(false);
+  const add = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await texts("texts_add_contact", { org_id: org.id, name: p.name, phone: p.phone });
+      toast.success(`${p.name.trim()} is in the group. The sheet's Callers tab gets them within a minute.`);
+      setP({ name: "", phone: "" }); setOpen(false);
+      qc.invalidateQueries({ queryKey: ["text_contacts"] }); qc.invalidateQueries({ queryKey: ["texts_status"] });
+    } catch (err) { toast.error(err.message); }
+    setBusy(false);
+  };
+  if (!open) return <button onClick={() => setOpen(true)} className="w-full text-left px-3 py-2 text-sm text-brand hover:bg-brand/5 flex items-center gap-1"><UserPlus className="w-4 h-4" />Add person to the group</button>;
+  return (
+    <form onSubmit={add} className="p-3 space-y-2">
+      <Input placeholder="Name" value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} autoFocus />
+      <Input placeholder="Cell phone" inputMode="tel" value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} />
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" className="bg-brand hover:bg-brand/90" disabled={busy || !p.name.trim() || !p.phone.trim()}>{busy && <Loader2 className="w-4 h-4 animate-spin mr-1" />}Add</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+      </div>
+      <p className="text-[11px] text-gray-500">Anyone in the group can also text: add Moshe Katz 732-555-1234</p>
+    </form>
   );
 }
