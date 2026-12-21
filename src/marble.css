@@ -18,3 +18,5 @@
 .theme-marble .progress{height:4px}
 .theme-marble .progress i{background:var(--ink)}
 @media(max-width:650px){.theme-marble .org-hero.marble .hero-inner{min-height:300px}.theme-marble .org-hero.marble h1{font-size:clamp(36px,10vw,48px)}}
+/* Dark link-buttons keep white text (".ner a" would otherwise make it the same color as the button) */
+.theme-marble .ner a.ner-btn:not(.ghost){color:#fff}

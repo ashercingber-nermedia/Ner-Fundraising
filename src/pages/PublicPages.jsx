@@ -186,7 +186,7 @@ export function ThankYouPage() {
           <h2 style={{ fontSize: 46 }}>Tizku L’Mitzvos</h2>
           <p className="muted" style={{ margin: "10px 0 22px" }}>Your generous support helps {org.name} continue its work. If you entered an email, a receipt is on its way.</p>
           <div style={{ display: "grid", gap: 10 }}>
-            <Link to={c ? `/c/${c}` : "/"} className="ner-btn">Back to the campaign</Link>
+            {org.theme?.layout !== "marble" && <Link to={c ? `/c/${c}` : "/"} className="ner-btn">Back to the campaign</Link>}
             {c && <Link to={`/c/${c}/donate`} className="ner-btn ghost">Make another gift</Link>}
           </div>
         </div>
