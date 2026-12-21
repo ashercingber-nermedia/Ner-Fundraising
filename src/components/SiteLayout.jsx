@@ -70,4 +70,5 @@ export function Progress({ raised, goal }) {
 
 export const typeTag = { regular: "Campaign", membership: "Membership", spin_raffle: "Spin raffle" };
 const STOCK = ["/stock/sefer.jpg", "/stock/building.jpg", "/stock/sanctuary.jpg"];
-export const stockImage = (c, i = 0) => c?.images?.[0] || (c?.type === "membership" ? STOCK[1] : c?.type === "spin_raffle" ? STOCK[2] : STOCK[i % STOCK.length]);
+// Marble-look sites use a quiet candle as the standard picture
+export const stockImage = (c, i = 0, org = null) => c?.images?.[0] || (org?.theme?.layout === "marble" ? "/stock/candle.jpg" : c?.type === "membership" ? STOCK[1] : c?.type === "spin_raffle" ? STOCK[2] : STOCK[i % STOCK.length]);

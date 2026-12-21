@@ -82,13 +82,14 @@ export function OrgHome() {
 }
 
 function CampaignCard({ c, i }) {
+  const { org } = useOrg();
   const { data: feed } = useFeed(c.id, 30000);
   const raised = Number(feed?.raised || 0);
   const goal = Number(c.goal_amount || 0);
   const count = c.type === "membership" ? `${feed?.members_paid || 0} members paid` : c.type === "spin_raffle" ? `${feed?.tickets_sold?.length || 0} of ${c.ticket_count || 0} tickets` : `${feed?.donors || 0} donation${feed?.donors === 1 ? "" : "s"}`;
   return (
     <Link to={`/c/${c.slug}`} className="campaign-card">
-      <div className="card-image"><img src={stockImage(c, i)} alt="" /><span>{typeTag[c.type]?.toUpperCase()}</span></div>
+      <div className="card-image"><img src={stockImage(c, i, org)} alt="" /><span>{typeTag[c.type]?.toUpperCase()}</span></div>
       <div className="card-body">
         <h3>{c.name}</h3>
         <p>{c.headline || c.description || ""}</p>
