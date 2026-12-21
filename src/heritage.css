@@ -339,3 +339,4 @@ a.sponsor-tile{text-decoration:none}
 .side-teams .team-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
 .side-teams .team-card h3{font-size:17px}
 @media(max-width:760px){.with-teams .detail-col{display:contents}.with-teams .detail-col>*{order:4}.with-teams .detail-col>.impact-panel{order:1}.with-teams .detail-col>.side-teams{order:2}.with-teams .detail-col>.donate-panel{order:3}.with-teams .detail-col>.share-panel{order:5}}
+.side-teams .team-card .team-photo:not(:has(img)){aspect-ratio:auto;height:60px}
