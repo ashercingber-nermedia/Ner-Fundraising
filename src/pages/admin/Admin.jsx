@@ -220,11 +220,11 @@ export function Donations() {
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [edit, setEdit] = useState(null);
-  const startEdit = (d) => setEdit({ id: d.id, name: d.display_name && d.display_name !== "Anonymous" ? d.display_name : d.donor_name || "", anon: !!d.is_anonymous });
+  const startEdit = (d) => setEdit({ id: d.id, name: d.display_name && d.display_name !== "Anonymous" ? d.display_name : d.donor_name || "", anon: !!d.is_anonymous, team: d.team_id || "", campaign: d.campaign_id });
   const saveEdit = async () => {
     const name = edit.name.trim();
-    const { error } = await supabase.from("donations").update({ display_name: edit.anon ? (name || "Anonymous") : name, is_anonymous: edit.anon }).eq("id", edit.id);
-    if (error) toast.error(error.message); else { toast.success("Name on the website updated"); setEdit(null); refresh(); }
+    const { error } = await supabase.from("donations").update({ display_name: edit.anon ? (name || "Anonymous") : name, is_anonymous: edit.anon, team_id: edit.team || null }).eq("id", edit.id);
+    if (error) toast.error(error.message); else { toast.success("Donation updated"); setEdit(null); refresh(); }
   };
   const fileRef = useRef(null);
   const [importing, setImporting] = useState(false);
@@ -353,8 +353,14 @@ export function Donations() {
                         <Input className="bg-white mt-1 h-8" value={edit.name} disabled={edit.anon} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
                       </label>
                       <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={edit.anon} onChange={(e) => setEdit({ ...edit, anon: e.target.checked })} /> Show as Anonymous</label>
+                      <label className="block text-xs text-gray-600">Team
+                        <select className={selectCls + " w-full mt-1 h-8 bg-white"} value={edit.team} onChange={(e) => setEdit({ ...edit, team: e.target.value })}>
+                          <option value="">No team</option>
+                          {teams.filter((t) => (t.is_active || t.id === edit.team) && (!t.campaign_id || t.campaign_id === edit.campaign)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </select>
+                      </label>
                       <div className="flex gap-2"><Button size="sm" onClick={saveEdit}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(null)}>Cancel</Button></div>
-                      <p className="text-[11px] text-gray-500">Only changes what the website shows. The amount and receipt stay the same.</p>
+                      <p className="text-[11px] text-gray-500">The amount and receipt stay the same.</p>
                     </div>
                   )}
                   <p className="text-xs text-gray-500">{[d.email, d.phone, d.cardholder_name && `card: ${d.cardholder_name}`].filter(Boolean).join(" · ")}</p>
@@ -375,7 +381,7 @@ export function Donations() {
                       {d.status === "completed" && <Button size="icon" variant="ghost" title={d.receipt_sent ? "Resend receipt" : "Send receipt"} onClick={() => receipt(d)}>{d.receipt_sent ? <MailCheck className="w-4 h-4 text-green-600" /> : <Mail className="w-4 h-4" />}</Button>}
                       {d.kind === "pledge" && !d.is_recurring_renewal && d.recurring_interval === "month" && !d.stripe_subscription_id && d.status === "completed" && <Button size="icon" variant="ghost" title="Link for donor to save a card for the remaining months" onClick={() => setupLink(d)}><Link2 className="w-4 h-4" /></Button>}
                       {d.stripe_subscription_id && d.kind === "membership" && d.membership_status !== "cancelled" && !d.is_recurring_renewal && <Button size="icon" variant="ghost" title="Cancel automatic billing" onClick={() => cancelMembership(d)}><XCircle className="w-4 h-4" /></Button>}
-                      <Button size="icon" variant="ghost" title="Change name on website / make anonymous" onClick={() => edit?.id === d.id ? setEdit(null) : startEdit(d)}><Pencil className="w-4 h-4" /></Button>
+                      <Button size="icon" variant="ghost" title="Change name, anonymous or team" onClick={() => edit?.id === d.id ? setEdit(null) : startEdit(d)}><Pencil className="w-4 h-4" /></Button>
                       <Button size="icon" variant="ghost" title={d.show_on_projector ? "Hide from screen and totals" : "Show on screen"} onClick={() => patch(d.id, { show_on_projector: !d.show_on_projector })}>{d.show_on_projector ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}</Button>
                       <Button size="icon" variant="ghost" title="Delete" onClick={() => remove(d)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
                     </>}
