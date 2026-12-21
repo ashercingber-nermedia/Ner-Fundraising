@@ -30,16 +30,28 @@ export function OrgHome() {
   const city = shortAddress(org.address);
   const words = org.name.trim().split(/\s+/);
   const long = org.name.length > 22;
+  const marble = org.theme?.layout === "marble";
   return (
     <SiteLayout>
-      <section className="org-hero">
-        <img className="hero-image" src={hero} alt="" />
-        <div className="hero-shade" />
+      <section className={`org-hero${marble ? " marble" : ""}`}>
+        {!marble && <img className="hero-image" src={hero} alt="" />}
+        {!marble && <div className="hero-shade" />}
         <div className="wrap hero-inner">
           <div className="hero-copy">
-            {city && <div className="eyebrow">{city}</div>}
-            <h1 className={long ? "long" : ""}>{words.slice(0, -1).join(" ")}{words.length > 1 && <br />}{words[words.length - 1]}<span>.</span></h1>
-            <p>{org.about_text || `Support ${org.name}. Every gift makes a difference.`}</p>
+            {marble ? (
+              <>
+                {org.theme?.hebrew_name && <div className="hero-hebrew" dir="rtl" lang="he">{org.theme.hebrew_name}</div>}
+                <h1>{org.name}</h1>
+                <div className="hero-rule" />
+                {org.about_text && <p>{org.about_text}</p>}
+              </>
+            ) : (
+              <>
+                {city && <div className="eyebrow">{city}</div>}
+                <h1 className={long ? "long" : ""}>{words.slice(0, -1).join(" ")}{words.length > 1 && <br />}{words[words.length - 1]}<span>.</span></h1>
+                <p>{org.about_text || `Support ${org.name}. Every gift makes a difference.`}</p>
+              </>
+            )}
             <div className="hero-actions">
               {defaultCampaign && <Link to={`/c/${defaultCampaign.slug}/donate`} className="ner-btn gold">{actionLabel(defaultCampaign)} <ArrowRight size={17} /></Link>}
               {active.length > 1 && <a href="#campaigns" className="ner-btn ghost">All campaigns</a>}

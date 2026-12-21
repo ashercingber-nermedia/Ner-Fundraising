@@ -75,6 +75,8 @@ export function OrgProvider({ children }) {
     else root.removeProperty("--org-heading");
     root.setProperty("--gold-rgb", hexToRgb(t.accent, "197 160 89"));
     root.setProperty("--canvas-rgb", hexToRgb(t.canvas, "248 245 240"));
+    // theme.layout = "marble": the quiet white-marble look (src/marble.css)
+    document.documentElement.classList.toggle("theme-marble", t.layout === "marble");
     document.title = org.name;
   }, [org]);
 
