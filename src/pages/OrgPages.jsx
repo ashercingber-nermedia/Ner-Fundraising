@@ -107,6 +107,7 @@ function CampaignCard({ c, i }) {
 // ───────────── Campaign page ─────────────
 export default function CampaignPage() {
   const { slug } = useParams();
+  const { org } = useOrg();
   const { campaigns, bySlug, defaultCampaign, isLoading } = useCampaigns();
   const campaign = slug ? bySlug(slug) : defaultCampaign;
   const { data: feed } = useFeed(campaign?.id, 8000);
@@ -146,8 +147,8 @@ export default function CampaignPage() {
             <div className="detail-col">
             <section className="panel impact-panel">
               <div className="eyebrow">{typeTag[c.type]}</div>
-              <h1>{org.theme?.hero_title || c.name}</h1>
-              {org.theme?.hero_title && org.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
+              <h1>{org?.theme?.hero_title || c.name}</h1>
+              {org?.theme?.hero_title && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
                 {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
                 {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
               </>}
@@ -268,8 +269,8 @@ export default function CampaignPage() {
           <div className="screen-grid campaign-detail">
           <section className="panel impact-panel">
             <div className="eyebrow">{typeTag[c.type]}</div>
-            <h1>{org.theme?.hero_title || c.name}</h1>
-            {org.theme?.hero_title && org.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
+            <h1>{org?.theme?.hero_title || c.name}</h1>
+            {org?.theme?.hero_title && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
               {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
               {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
             </>}
