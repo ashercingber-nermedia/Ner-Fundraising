@@ -174,6 +174,15 @@ async function receiptHtml(d: any, org: any, number: string): Promise<string> {
   const every = d.recurring_interval === "year" ? "yearly" : d.recurring_interval === "quarter" ? "quarterly" : "monthly";
   const type = d.kind === "membership" ? `Membership (${every})`
     : d.kind === "pledge" ? `Recurring (${d.recurring_count} ${every} payments)` : "One-Time";
+  // A pledge stores its full total, so say what the card was charged as well. (A renewal row is already one payment.)
+  const n = Number(d.recurring_count) || 0, total = Math.round(Number(d.amount) * 100);
+  const plan = d.kind === "pledge" && n > 1 && !d.is_recurring_renewal;
+  // Raffle plans put any leftover pennies on the first payment
+  const first = d.ticket_number ? total - Math.floor(total / n) * (n - 1) : perChargeCents(d);
+  const amountRows = plan
+    ? row(d.donation_source === "cash" ? "Each Payment" : "First Payment Charged", `<strong>${money(first / 100)}</strong>`)
+      + row("Full Pledge", `${money(total / 100)} over ${n} ${every} payments`)
+    : row("Amount", `<strong>${money(Number(d.amount))}</strong>`);
   let campaign = "";
   if (d.campaign_id) {
     const { data } = await db.from("campaigns").select("name").eq("id", d.campaign_id).maybeSingle();
@@ -187,7 +196,7 @@ async function receiptHtml(d: any, org: any, number: string): Promise<string> {
 <p style="margin:0 0 16px;color:#1a2d5a;font-size:20px;font-weight:600;">Thank you, ${escapeHtml(d.donor_name || "Friend")}!</p>
 <p style="margin:0 0 24px;color:#5a5a5a;font-size:15px;line-height:1.65;">Your generous support is deeply appreciated. Please keep this receipt for your records.</p>
 <table width="100%" cellspacing="0" cellpadding="0">
-${row("Receipt #", escapeHtml(number))}${row("Date", date)}${row("Amount", `<strong>${money(Number(d.amount))}</strong>`)}
+${row("Receipt #", escapeHtml(number))}${row("Date", date)}${amountRows}
 ${row("Payment Method", source)}${row("Type", type)}${campaign ? row("Campaign", escapeHtml(campaign)) : ""}${d.ticket_number ? row("Raffle Ticket", `#${d.ticket_number}`) : ""}${dedication}
 </table>
 <p style="margin:24px 0 0;color:#888;font-size:12px;line-height:1.6;">${escapeHtml(org.legal_name || org.name)}${org.tax_id ? " • Tax ID: " + escapeHtml(org.tax_id) : ""}. No goods or services were provided in exchange for this contribution unless noted otherwise.</p>`);
