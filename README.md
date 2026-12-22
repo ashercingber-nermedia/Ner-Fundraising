@@ -68,13 +68,12 @@ Admin > Texts shows every text to and from the organization's Connext number, wi
 - The group and the list come from a Google Sheet through a small Apps Script ("sheet bridge") that runs every minute with the sheet key made on the Texts page:
   it pulls `texts_sheet_pending`, writes those updates into the sheet, then posts `texts_sheet_sync` with its Callers tab and list. Changes people make on the sheet go to the group as a "List update" text.
 
-## Matbia (and later OJC / Pledger)
-Charging code: `supabase/functions/api/funds.ts`; tests: `tests/matbia.test.mjs`. To go live, in this order:
-1. Run `supabase/migrations/20261222_matbia.sql`, deploy the `api` function, then publish the website.
-2. Save the live token from Matbia as the Supabase secret `MATBIA_API_TOKEN`.
-3. In Admin > Settings, the organization saves its own Matbia API key and ticks "Offer Matbia on the donation page".
-
-OJC works the same way: run `20261222_ojc.sql`, save the live login from OJC as `OJC_API_USER` and `OJC_API_PASS`, and the
-organization saves its OJC API key. One-time gifts only. Test mode: `OJC_SANDBOX_ORG`, `OJC_SANDBOX_USER`, `OJC_SANDBOX_PASS`.
-
-Matbia test mode: `MATBIA_SANDBOX_ORG` (one demo organization's slug, never a live customer) and `MATBIA_SANDBOX_TOKEN`.
+## Matbia and OJC cards
+Their own Supabase function, `funds` (source in `supabase/functions/funds`, deployed as one bundled file with JWT checks off), so Stripe and
+Donors Fund payments in `api` never depend on it. Database: `20261222_matbia.sql` and `20261222_ojc.sql` (applied together as `matbia_and_ojc_cards`).
+- Ner Media's own logins are Supabase secrets: `MATBIA_API_TOKEN`; `OJC_API_USER` and `OJC_API_PASS`.
+- Each organization saves its own key in Admin > Settings > Matbia and OJC cards, then ticks the box to offer it.
+- OJC: one-time gifts only. Matbia: one-time, monthly or yearly.
+- Test mode works for one demo organization only (its slug), never a live customer: `MATBIA_SANDBOX_ORG` + `MATBIA_SANDBOX_TOKEN`;
+  `OJC_SANDBOX_ORG` + `OJC_SANDBOX_USER` + `OJC_SANDBOX_PASS`.
+- To bundle: `npx esbuild supabase/functions/funds/index.ts --bundle --platform=neutral --format=esm --target=esnext '--external:npm:*' --outfile=funds.js`

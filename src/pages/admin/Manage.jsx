@@ -315,6 +315,16 @@ export function Settings() {
 
   const saveOrg = async () => { const { error } = await supabase.from("organizations").update(o).eq("id", org.id); if (error) toast.error(error.message); else { toast.success("Saved"); reloadOrg(); } };
   const saveKeys = async (extra = {}) => { try { await api("save_secrets", { org_id: org.id, values: { ...keys, ...extra } }); toast.success("Saved"); setKeys({}); refetchPay(); reloadOrg(); } catch (e) { toast.error(e.message); } };
+  // Matbia and OJC live in their own server function, so their settings are read and saved there
+  const { data: funds, refetch: refetchFunds } = useQuery({ queryKey: ["funds_status", org.id], queryFn: () => api("status", { org_id: org.id }, "funds"), retry: false });
+  const saveFunds = async () => {
+    const mine = ["matbia_org_handle", "matbia_on", "ojc_org_key", "ojc_on"];
+    const values = Object.fromEntries(mine.filter((k) => k in keys).map((k) => [k, keys[k]]));
+    try {
+      await api("save", { org_id: org.id, values }, "funds");
+      toast.success("Saved"); setKeys(Object.fromEntries(Object.entries(keys).filter(([k]) => !mine.includes(k)))); refetchFunds(); reloadOrg();
+    } catch (e) { toast.error(e.message); }
+  };
   const connect = async () => { try { const r = await api("connect_start", { org_id: org.id, return_url: window.location.href }); window.location.href = r.url; } catch (e) { toast.error(e.message); } };
   const kiosk = async (reset) => { if (reset && !window.confirm("Make a new kiosk link? The old link stops working on every tablet.")) return; try { const r = await api("kiosk_link", { org_id: org.id, reset }); setKioskUrl(`${window.location.origin}/kiosk?key=${r.kiosk_key}`); } catch (e) { toast.error(e.message); } };
   const addInvite = async () => { const email = invite.trim().toLowerCase(); if (!email) return; const { error } = await supabase.from("org_invites").insert({ org_id: org.id, email }); if (error) toast.error(error.message); else { setInvite(""); qc.invalidateQueries({ queryKey: ["team"] }); toast.success("Invited. They sign in at /login with that email."); } };
@@ -357,28 +367,32 @@ export function Settings() {
         </>}
       </CardContent></Card>
 
-      <Card><CardHeader><CardTitle className="text-brand text-lg">Donors Fund, Matbia, OJC and text alerts</CardTitle></CardHeader><CardContent className="space-y-3">
+      <Card><CardHeader><CardTitle className="text-brand text-lg">Donors Fund and text alerts</CardTitle></CardHeader><CardContent className="space-y-3">
         {pay && <>
           {key("donors_fund_api_key", "Donors Fund API key", pay.donors_fund.api_key)}
           {key("donors_fund_validation_token", "Donors Fund validation token", pay.donors_fund.token)}
           {key("donors_fund_account_number", "Donors Fund account number", false, "text")}
-          {pay.matbia && <div className="border rounded-md p-3 space-y-3">
-            {key("matbia_org_handle", "Matbia organization API key (from your Matbia profile page)", pay.matbia.key)}
-            {pay.matbia.test && <p className="text-xs text-amber-700">Test mode: Matbia test cards only, no real money.</p>}
-            {!pay.matbia.platform_ready && <p className="text-xs text-amber-700">Waiting for Matbia to approve Ner Media. You can save your key now.</p>}
-            <label className="text-sm flex items-center gap-2"><input type="checkbox" disabled={!pay.matbia.platform_ready || !(pay.matbia.key || keys.matbia_org_handle)} checked={keys.matbia_on ?? pay.matbia.on} onChange={(e) => setKeys({ ...keys, matbia_on: e.target.checked })} />Offer Matbia on the donation page</label>
-          </div>}
-          {pay.ojc && <div className="border rounded-md p-3 space-y-3">
-            {key("ojc_org_key", "OJC organization API key (OJC portal > settings; copy it, don't press Update)", pay.ojc.key)}
-            {pay.ojc.test && <p className="text-xs text-amber-700">Test mode: OJC test login, no real money.</p>}
-            {!pay.ojc.platform_ready && <p className="text-xs text-amber-700">Waiting for OJC to approve Ner Media. You can save your key now.</p>}
-            <label className="text-sm flex items-center gap-2"><input type="checkbox" disabled={!pay.ojc.platform_ready || !(pay.ojc.key || keys.ojc_org_key)} checked={keys.ojc_on ?? pay.ojc.on} onChange={(e) => setKeys({ ...keys, ojc_on: e.target.checked })} />Offer OJC on the donation page (one-time gifts)</label>
-          </div>}
           {key("connext_api_key", "Connext API key (for Texts, and for donation alerts)", pay.connext.api_key)}
           {key("connext_group", "Connext group number for donation alerts", false, "text")}
           <Button className="bg-brand hover:bg-brand/90" onClick={() => saveKeys()}>Save</Button>
         </>}
       </CardContent></Card>
+
+      {funds && <Card><CardHeader><CardTitle className="text-brand text-lg">Matbia and OJC cards</CardTitle></CardHeader><CardContent className="space-y-3">
+          <div className="border rounded-md p-3 space-y-3">
+            {key("matbia_org_handle", "Matbia organization API key (from your Matbia profile page)", funds.matbia.key)}
+            {funds.matbia.test && <p className="text-xs text-amber-700">Test mode: Matbia test cards only, no real money.</p>}
+            {!funds.matbia.platform_ready && <p className="text-xs text-amber-700">Waiting for Matbia to approve Ner Media. You can save your key now.</p>}
+            <label className="text-sm flex items-center gap-2"><input type="checkbox" disabled={!funds.matbia.platform_ready || !(funds.matbia.key || keys.matbia_org_handle)} checked={keys.matbia_on ?? funds.matbia.on} onChange={(e) => setKeys({ ...keys, matbia_on: e.target.checked })} />Offer Matbia on the donation page</label>
+          </div>
+          <div className="border rounded-md p-3 space-y-3">
+            {key("ojc_org_key", "OJC organization API key (OJC portal > settings; copy it, don't press Update)", funds.ojc.key)}
+            {funds.ojc.test && <p className="text-xs text-amber-700">Test mode: OJC test login, no real money.</p>}
+            {!funds.ojc.platform_ready && <p className="text-xs text-amber-700">Waiting for OJC to approve Ner Media. You can save your key now.</p>}
+            <label className="text-sm flex items-center gap-2"><input type="checkbox" disabled={!funds.ojc.platform_ready || !(funds.ojc.key || keys.ojc_org_key)} checked={keys.ojc_on ?? funds.ojc.on} onChange={(e) => setKeys({ ...keys, ojc_on: e.target.checked })} />Offer OJC on the donation page (one-time gifts)</label>
+          </div>
+          <Button className="bg-brand hover:bg-brand/90" onClick={saveFunds}>Save</Button>
+      </CardContent></Card>}
 
       <Card><CardHeader><CardTitle className="text-brand text-lg">Admins and kiosk tablet</CardTitle></CardHeader><CardContent className="space-y-3">
         {(team?.members || []).map((m) => (

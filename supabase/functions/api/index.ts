@@ -7,7 +7,6 @@ import {
 } from "./core.ts";
 import { handleWebhook } from "./webhook.ts";
 import { autoSetupStripe, reconcileStripe } from "./setup.ts";
-import { cardExpiry, chargeMatbia, chargeOjc, matbiaCanRepeat, matbiaConfig, ojcConfig } from "./funds.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -273,60 +272,6 @@ async function payDonorsFund(org: any, d: any, campaign: any, donor: string, aut
   return fail(400, result?.error || "Donors Fund payment failed");
 }
 
-// Matbia card. Declined = nothing charged, so the donor can try again. Unknown = leave it pending for a person to check.
-async function payMatbia(org: any, d: any, campaign: any, b: any) {
-  const cfg = matbiaConfig(org, await getSecrets(org.id), (k) => Deno.env.get(k));
-  if (!org.matbia_enabled || !cfg) fail(400, "Matbia is not set up for this organization");
-  const cardNumber = digits(clean(b.fund_card, 40)), exp = cardExpiry(b.fund_exp);
-  if (cardNumber.length < 12 || cardNumber.length > 19) fail(400, "Please enter your full Matbia card number");
-  if (!exp) fail(400, "Please enter the card's expiration date as MM/YY");
-  const repeating = d.kind === "pledge" && Number(d.recurring_count) > 1;
-  if (repeating && !matbiaCanRepeat(d.recurring_interval)) fail(400, "Matbia supports monthly or yearly payments. Please pick one of those, or give once.");
-  await db.from("donations").update({ donation_source: "matbia" }).eq("id", d.id);
-  const r = await chargeMatbia(cfg, {
-    id: d.id, cardNumber, exp, cents: perChargeCents(d),
-    note: `${org.name} ${org.receipt_prefix}-${d.id.slice(0, 8)}`.slice(0, 100),
-    interval: repeating ? d.recurring_interval : null, count: repeating ? d.recurring_count : null,
-  });
-  if (r.outcome === "paid") {
-    await completeDonation(d.id, { donation_source: "matbia", notes: `${cfg.test ? "TEST " : ""}Matbia confirmation ${r.reference}`.trim() });
-    return { success: true, confirmationNumber: r.reference };
-  }
-  if (r.outcome === "declined") {
-    await db.from("donations").update({ status: "cancelled" }).eq("id", d.id).eq("status", "pending");
-    return fail(400, r.message);
-  }
-  await db.from("donations").update({ notes: "Matbia did not give a clear answer. Check the Matbia portal before retrying or marking this paid." }).eq("id", d.id).eq("status", "pending");
-  console.error("[matbia]", r.message);
-  return fail(504, "Matbia did not confirm this payment. Please check with the office before trying again so you are not charged twice.");
-}
-
-// OJC card. OJC has no duplicate protection that we know of, so the donation is claimed first: one donation, one attempt.
-async function payOjc(org: any, d: any, b: any) {
-  const cfg = ojcConfig(org, await getSecrets(org.id), (k) => Deno.env.get(k));
-  if (!org.ojc_enabled || !cfg) fail(400, "OJC is not set up for this organization");
-  const cardNumber = digits(clean(b.fund_card, 40)), exp = cardExpiry(b.fund_exp);
-  if (cardNumber.length !== 16) fail(400, "Please enter the full 16-digit OJC card number");
-  if (!exp) fail(400, "Please enter the card's expiration date as MM/YY");
-  if (d.kind !== "one_time") fail(400, "OJC cards can be used for one-time gifts only. Please pick One time, or use another payment method.");
-  const { data: claimed, error } = await db.from("donations").update({ donation_source: "ojc" })
-    .eq("id", d.id).eq("status", "pending").neq("donation_source", "ojc").select("id");
-  if (error) throw error;
-  if (!claimed?.length) fail(409, "This payment was already sent to OJC. Please check with the office before trying again so you are not charged twice.");
-  const r = await chargeOjc(cfg, { id: d.id, cardNumber, exp, cents: Math.round(Number(d.amount) * 100) });
-  if (r.outcome === "paid") {
-    await completeDonation(d.id, { donation_source: "ojc", notes: `${cfg.test ? "TEST " : ""}OJC reference ${r.reference}`.trim() });
-    return { success: true, confirmationNumber: r.reference };
-  }
-  if (r.outcome === "declined") {
-    await db.from("donations").update({ status: "cancelled" }).eq("id", d.id).eq("status", "pending");
-    return fail(400, r.message);
-  }
-  await db.from("donations").update({ notes: "OJC did not give a clear answer. Check the OJC portal before retrying or marking this paid." }).eq("id", d.id).eq("status", "pending");
-  console.error("[ojc]", r.message);
-  return fail(504, "OJC did not confirm this payment. Please check with the office before trying again so you are not charged twice.");
-}
-
 // Matches a membership payment to the roster (kiosk pick, else email / phone / exact name).
 async function resolveMember(campaign: any, b: any, name: string, email: string, phone: string) {
   const { data: roster } = await db.from("members").select("id,name,email,phone").eq("campaign_id", campaign.id);
@@ -512,7 +457,7 @@ async function importBase44Donations(org: any, list: any[]) {
       donor_name: clean(x.donor_name, 200), display_name: anonymous ? "Anonymous" : clean(x.display_name || x.donor_name, 200),
       email: clean(x.email, 320), phone: clean(x.phone, 40), address: clean(x.address, 300),
       amount, donation_type: pick(x.donation_type, ["cash", "credit_card"], "credit_card"),
-      donation_source: pick(x.donation_source, ["cash", "credit_card", "ojc_donors_fund", "matbia", "ojc", "pledger"], x.donation_type === "cash" ? "cash" : "credit_card"),
+      donation_source: pick(x.donation_source, ["cash", "credit_card", "ojc_donors_fund"], x.donation_type === "cash" ? "cash" : "credit_card"),
       is_anonymous: anonymous, dedication_type: pick(x.dedication_type, ["none", "custom", "in_honor", "in_memory"], "none"),
       dedication_message: clean(x.dedication_message, 300),
       parnas_type: sponsorship, parnas_sponsor: sponsorship === "none" ? "" : clean(x.parnas_sponsor, 200), parnas_message: sponsorship === "none" ? "" : clean(x.parnas_message, 300),
@@ -732,16 +677,6 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
       const donor = clean(b.daf_donor, 40), auth = clean(b.daf_authorization, 20);
       if (!donor || !auth) fail(400, "Please enter your Donors Fund card number and CVV/PIN");
       return await payDonorsFund(org, d, campaign, donor, auth);
-    }
-    if (b.method === "matbia") {
-      if (d.awaiting_spin) fail(400, "The spin raffle accepts cards only");
-      if (d.kind === "membership") fail(400, "Memberships are paid by card");
-      return await payMatbia(org, d, campaign, b);
-    }
-    if (b.method === "ojc") {
-      if (d.awaiting_spin) fail(400, "The spin raffle accepts cards only");
-      if (d.kind === "membership") fail(400, "Memberships are paid by card");
-      return await payOjc(org, d, b);
     }
     return await createCheckout(org, d, campaign, safeReturnUrl(b.success_url, req, org), safeReturnUrl(b.cancel_url, req, org));
   },
@@ -1074,16 +1009,6 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
       own_keys: { secret: !!s.stripe_secret_key, webhook: !!s.stripe_webhook_secret, active: org.stripe_own_keys },
       reader_id: s.stripe_reader_id || "",
       donors_fund: { api_key: !!s.donors_fund_api_key, token: !!s.donors_fund_validation_token, account: s.donors_fund_account_number || "", platform_key: !!(Deno.env.get("DONORS_FUND_API_KEY") && Deno.env.get("DONORS_FUND_VALIDATION_TOKEN")) },
-      matbia: {
-        key: !!s.matbia_org_handle, on: !!org.matbia_enabled,
-        platform_ready: !!matbiaConfig(org, { matbia_org_handle: "x" }, (k) => Deno.env.get(k)),
-        test: !!Deno.env.get("MATBIA_SANDBOX_ORG") && Deno.env.get("MATBIA_SANDBOX_ORG") === org.slug,
-      },
-      ojc: {
-        key: !!s.ojc_org_key, on: !!org.ojc_enabled,
-        platform_ready: !!ojcConfig(org, { ojc_org_key: "x" }, (k) => Deno.env.get(k)),
-        test: !!Deno.env.get("OJC_SANDBOX_ORG") && Deno.env.get("OJC_SANDBOX_ORG") === org.slug,
-      },
       raffle_enabled: org.raffle_enabled, plan: org.plan,
       connext: { api_key: !!s.connext_api_key, group: s.connext_group || 1 },
       webhook_url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/api/stripe-webhook?org=${org.slug}`,
@@ -1159,14 +1084,6 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
     if (p.stripe_secret_key && !/^(sk|rk)_(live|test)_/.test(p.stripe_secret_key)) fail(400, "That does not look like a Stripe secret key");
     const { error } = await db.rpc("set_org_secrets", { p_org: b.org_id, p });
     if (error) throw error;
-    if (v.matbia_org_handle) {
-      const { error: e2 } = await db.rpc("set_org_matbia", { p_org: b.org_id, p_handle: clean(v.matbia_org_handle, 300) });
-      if (e2) throw e2;
-    }
-    if (v.ojc_org_key) {
-      const { error: e3 } = await db.rpc("set_org_ojc", { p_org: b.org_id, p_key: clean(v.ojc_org_key, 300) });
-      if (e3) throw e3;
-    }
     const s = await getSecrets(b.org_id);
     const patch: any = {
       card_reader_enabled: !!s.stripe_reader_id,
@@ -1175,16 +1092,6 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
     if (p.stripe_secret_key) patch.stripe_own_keys = true;
     if ("stripe_publishable_key" in v) patch.stripe_publishable_key = clean(v.stripe_publishable_key, 200) || null;
     if (v.use_connect === true) patch.stripe_own_keys = false;
-    if ("matbia_on" in v) {
-      const ready = !!matbiaConfig(await getOrg(b.org_id), s, (k) => Deno.env.get(k));
-      if (v.matbia_on && !ready) fail(400, "Matbia can't be switched on yet: it needs your Matbia key and Ner Media's Matbia approval");
-      patch.matbia_enabled = !!v.matbia_on;
-    }
-    if ("ojc_on" in v) {
-      const ready = !!ojcConfig(await getOrg(b.org_id), s, (k) => Deno.env.get(k));
-      if (v.ojc_on && !ready) fail(400, "OJC can't be switched on yet: it needs your OJC key and Ner Media's OJC login");
-      patch.ojc_enabled = !!v.ojc_on;
-    }
     await db.from("organizations").update(patch).eq("id", b.org_id);
     return { success: true };
   },

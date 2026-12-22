@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chargeOjc, ojcConfig, OJC_BASE } from "../supabase/functions/api/funds.ts";
+import { chargeOjc, ojcConfig, OJC_BASE } from "../supabase/functions/funds/charge.ts";
 const cfg = { base: OJC_BASE, user: "u", pass: "p", orgKey: "ORG", test: true };
 const c = { id: "d1", cardNumber: "6900664467242419", exp: "1226", cents: 1850 };
 const reply = (status, text = "") => async () => new Response(text, { status });

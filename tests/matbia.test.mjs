@@ -1,7 +1,7 @@
 // node --test tests/*.test.mjs  (talks to Matbia's public test system; no real money)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardExpiry, chargeMatbia, matbiaConfig, MATBIA_SANDBOX, MATBIA_LIVE } from "../supabase/functions/api/funds.ts";
+import { cardExpiry, chargeMatbia, matbiaConfig, MATBIA_SANDBOX, MATBIA_LIVE } from "../supabase/functions/funds/charge.ts";
 const TOKEN = process.env.MATBIA_SANDBOX_TOKEN; // published at developers.matbia.org/authorization
 const cfg = { base: MATBIA_SANDBOX, token: TOKEN, orgHandle: "x", test: true };
 // The test system publishes a tax ID but no organization key, so swap it in here; the rest of the request is untouched.

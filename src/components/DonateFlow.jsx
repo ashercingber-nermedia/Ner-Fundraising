@@ -182,7 +182,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
       if (method === "daf" || FUNDS[method]) {
         await api("pay", method === "daf"
           ? { donation_id: d.donation_id, method, daf_donor: daf.donor, daf_authorization: daf.auth }
-          : { donation_id: d.donation_id, method, fund_card: fund.card, fund_exp: fund.exp });
+          : { donation_id: d.donation_id, method, fund_card: fund.card, fund_exp: fund.exp }, method === "daf" ? "api" : "funds");
         if (kiosk) finish({}); else window.location.href = `/thank-you?c=${campaign.slug}`;
       } else if (kiosk) {
         await api("reader_charge", { donation_id: d.donation_id, kiosk_key: kioskKey });
