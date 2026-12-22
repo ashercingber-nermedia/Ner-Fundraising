@@ -357,11 +357,17 @@ export function Settings() {
         </>}
       </CardContent></Card>
 
-      <Card><CardHeader><CardTitle className="text-brand text-lg">Donors Fund and text alerts</CardTitle></CardHeader><CardContent className="space-y-3">
+      <Card><CardHeader><CardTitle className="text-brand text-lg">Donors Fund, Matbia and text alerts</CardTitle></CardHeader><CardContent className="space-y-3">
         {pay && <>
           {key("donors_fund_api_key", "Donors Fund API key", pay.donors_fund.api_key)}
           {key("donors_fund_validation_token", "Donors Fund validation token", pay.donors_fund.token)}
           {key("donors_fund_account_number", "Donors Fund account number", false, "text")}
+          {pay.matbia && <div className="border rounded-md p-3 space-y-3">
+            {key("matbia_org_handle", "Matbia organization API key (from your Matbia profile page)", pay.matbia.key)}
+            {pay.matbia.test && <p className="text-xs text-amber-700">Test mode: Matbia test cards only, no real money.</p>}
+            {!pay.matbia.platform_ready && <p className="text-xs text-amber-700">Waiting for Matbia to approve Ner Media. You can save your key now.</p>}
+            <label className="text-sm flex items-center gap-2"><input type="checkbox" disabled={!pay.matbia.platform_ready || !(pay.matbia.key || keys.matbia_org_handle)} checked={keys.matbia_on ?? pay.matbia.on} onChange={(e) => setKeys({ ...keys, matbia_on: e.target.checked })} />Offer Matbia on the donation page</label>
+          </div>}
           {key("connext_api_key", "Connext API key (for Texts, and for donation alerts)", pay.connext.api_key)}
           {key("connext_group", "Connext group number for donation alerts", false, "text")}
           <Button className="bg-brand hover:bg-brand/90" onClick={() => saveKeys()}>Save</Button>

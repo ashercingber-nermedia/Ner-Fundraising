@@ -9,7 +9,7 @@ const blank = { donor_name: "", phone: "", email: "", is_anonymous: false, dedic
 const PLAN_IDLE_MS = 90000; // kiosk: a raffle plan left untouched this long is charged in full
 
 // The whole giving flow for one campaign, for all three campaign types.
-//   mode="web":   pays on Stripe's checkout page (or Donors Fund)
+//   mode="web":   pays on Stripe's checkout page (or Donors Fund / Matbia)
 //   mode="kiosk": pays on the organization's card reader (tablet at an event, or the admin screen)
 // Raffle: authorize the card -> spin -> pick pay in full or monthly -> charged.
 export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resumeSpinId, prefill = {}, onDone }) {
@@ -42,6 +42,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const [count, setCount] = useState(prefill.monthly ? "12" : "");
   const [method, setMethod] = useState("card");
   const [daf, setDaf] = useState({ donor: "", auth: "" });
+  const [matbia, setMatbia] = useState({ card: "", exp: "" });
   const preTier = tiers.find((t) => t.id === prefill.tierId);
   const [tierId, setTierId] = useState(preTier?.id || tiers[0]?.id || null);
   const [period, setPeriod] = useState((preTier || tiers[0])?.monthly_amount ? "month" : "year");
@@ -82,7 +83,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const reset = () => {
     clearInterval(poll.current); clearTimeout(idle.current);
     setStep("form"); setBusy(false); setError(""); setDonationId(null); setResult(null); setSpinNumber(null); setMonths(1); setSplitOpen(false);
-    setF(blank); setSelected(null); setCustom(""); setFrequency("one_time"); setCount(""); setMethod("card"); setDaf({ donor: "", auth: "" });
+    setF(blank); setSelected(null); setCustom(""); setFrequency("one_time"); setCount(""); setMethod("card"); setDaf({ donor: "", auth: "" }); setMatbia({ card: "", exp: "" });
     setMemberId(null); setSearch(""); setWho(kiosk && type === "membership" ? "" : "new");
     setLevel(null); setSplitLevel(false); setSponsor({ by: "", message: "" }); setTeam(kiosk ? null : team);
   };
@@ -121,6 +122,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
       if (!amount || amount <= 0) return setError("Please select or enter a donation amount.");
       if (recurring && !(parseInt(count) >= 2)) return setError("Please enter how many payments (2 or more).");
     }
+    if (method === "matbia" && frequency === "quarter" && !chosenLevel) return setError("Matbia supports monthly or yearly payments. Please pick one of those, or give once.");
     if (type === "membership" && !tier) return setError("Please choose a membership level.");
     setBusy(true);
     try {
@@ -132,8 +134,10 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
         ...(chosenLevel ? { sponsorship: chosenLevel.key, split: levelSplit, parnas_sponsor: sponsor.by, parnas_message: sponsor.message } : {}),
       });
       setDonationId(d.donation_id);
-      if (method === "daf") {
-        await api("pay", { donation_id: d.donation_id, method: "daf", daf_donor: daf.donor, daf_authorization: daf.auth });
+      if (method === "daf" || method === "matbia") {
+        await api("pay", method === "daf"
+          ? { donation_id: d.donation_id, method, daf_donor: daf.donor, daf_authorization: daf.auth }
+          : { donation_id: d.donation_id, method, fund_card: matbia.card, fund_exp: matbia.exp });
         if (kiosk) finish({}); else window.location.href = `/thank-you?c=${campaign.slug}`;
       } else if (kiosk) {
         await api("reader_charge", { donation_id: d.donation_id, kiosk_key: kioskKey });
@@ -436,17 +440,24 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
             </div>
           )}
 
-          {type === "regular" && org.donors_fund_enabled && (
+          {type === "regular" && (org.donors_fund_enabled || org.matbia_enabled) && (
             <>
               <span className="flow-label">Payment method</span>
-              <div className="option-grid two">
+              <div className={`option-grid ${org.donors_fund_enabled && org.matbia_enabled ? "" : "two"}`}>
                 <button type="button" className="option" aria-pressed={method === "card"} onClick={() => setMethod("card")}>{kiosk ? "Card on reader" : "Debit / credit card"}</button>
-                <button type="button" className="option" aria-pressed={method === "daf"} onClick={() => setMethod("daf")}>Donors Fund</button>
+                {org.donors_fund_enabled && <button type="button" className="option" aria-pressed={method === "daf"} onClick={() => setMethod("daf")}>Donors Fund</button>}
+                {org.matbia_enabled && <button type="button" className="option" aria-pressed={method === "matbia"} onClick={() => setMethod("matbia")}>Matbia</button>}
               </div>
               {method === "daf" && (
                 <div className="field-grid">
                   <label className="field">Donors Fund card number<input value={daf.donor} onChange={(e) => setDaf({ ...daf, donor: e.target.value })} inputMode="numeric" maxLength={40} required /></label>
                   <label className="field">CVV / PIN<input type="password" value={daf.auth} onChange={(e) => setDaf({ ...daf, auth: e.target.value })} maxLength={20} required /></label>
+                </div>
+              )}
+              {method === "matbia" && (
+                <div className="field-grid">
+                  <label className="field">Matbia card number<input value={matbia.card} onChange={(e) => setMatbia({ ...matbia, card: e.target.value })} inputMode="numeric" autoComplete="off" maxLength={24} required /></label>
+                  <label className="field">Expiration (MM/YY)<input value={matbia.exp} onChange={(e) => { const n = e.target.value.replace(/\D/g, "").slice(0, 4); setMatbia({ ...matbia, exp: n.length > 2 ? `${n.slice(0, 2)}/${n.slice(2)}` : n }); }} inputMode="numeric" autoComplete="off" placeholder="MM/YY" pattern="\d\d/\d\d" required /></label>
                 </div>
               )}
             </>

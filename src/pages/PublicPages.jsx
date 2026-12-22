@@ -88,7 +88,7 @@ export function DonatePage() {
   if (isLoading || (teamRef && teamLoading)) return <Spinner />;
   if (!campaign || !campaign.is_active) return <SiteLayout><div className="wrap center-page"><div className="panel"><h2>This campaign is not available</h2><Link to="/" className="ner-btn">Back to home</Link></div></div></SiteLayout>;
   const amount = parseFloat(params.get("amount"));
-  const open = paymentsReady(org) || (org.donors_fund_enabled && campaign.type === "regular");
+  const open = paymentsReady(org) || ((org.donors_fund_enabled || org.matbia_enabled) && campaign.type === "regular");
   const raised = Number(feed?.raised || 0), goal = Number(campaign.goal_amount || 0);
   const title = campaign.type === "membership" ? "Become a member" : campaign.type === "spin_raffle" ? "Spin to give" : "Complete your gift";
   return (

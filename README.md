@@ -67,3 +67,11 @@ Admin > Texts shows every text to and from the organization's Connext number, wi
   Each text from someone in the group goes on to the rest of the group. "called 12", "12 pledged 5000", "12 money in", "I'll collect 12" update the call list; "list" and "mine" text back the list. "add Moshe Katz 732-555-1234" (from anyone in the group, or "Add person" on the page) adds someone right away; the sheet bridge then writes them into the Callers tab.
 - The group and the list come from a Google Sheet through a small Apps Script ("sheet bridge") that runs every minute with the sheet key made on the Texts page:
   it pulls `texts_sheet_pending`, writes those updates into the sheet, then posts `texts_sheet_sync` with its Callers tab and list. Changes people make on the sheet go to the group as a "List update" text.
+
+## Matbia (and later OJC / Pledger)
+Charging code: `supabase/functions/api/funds.ts`; tests: `tests/matbia.test.mjs`. To go live, in this order:
+1. Run `supabase/migrations/20261222_matbia.sql`, deploy the `api` function, then publish the website.
+2. Save the live token from Matbia as the Supabase secret `MATBIA_API_TOKEN`.
+3. In Admin > Settings, the organization saves its own Matbia API key and ticks "Offer Matbia on the donation page".
+
+Test mode: `MATBIA_SANDBOX_ORG` (one demo organization's slug, never a live customer) and `MATBIA_SANDBOX_TOKEN`.

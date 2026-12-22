@@ -170,7 +170,7 @@ function receiptNumber(d: any, org: any): string {
 async function receiptHtml(d: any, org: any, number: string): Promise<string> {
   const row = (k: string, v: string) =>
     `<tr><td style="padding:10px 0;color:#5a5a5a;border-bottom:1px solid #eee;font-size:14px;">${k}</td><td style="padding:10px 0;color:#1a2d5a;font-weight:500;text-align:right;border-bottom:1px solid #eee;font-size:14px;">${v}</td></tr>`;
-  const source = d.donation_source === "credit_card" ? "Credit Card" : d.donation_source === "ojc_donors_fund" ? "Donors Fund" : "Cash";
+  const source = ({ credit_card: "Credit Card", ojc_donors_fund: "Donors Fund", matbia: "Matbia", ojc: "OJC Fund", pledger: "Pledger" } as Record<string, string>)[d.donation_source] || "Cash";
   const every = d.recurring_interval === "year" ? "yearly" : d.recurring_interval === "quarter" ? "quarterly" : "monthly";
   const type = d.kind === "membership" ? `Membership (${every})`
     : d.kind === "pledge" ? `Recurring (${d.recurring_count} ${every} payments)` : "One-Time";
@@ -215,7 +215,7 @@ export async function sendReceipt(d: any, org: any, o: { force?: boolean; overri
 
 // ───────────── Text alert to the organization when an online card donation lands ─────────────
 export async function sendSmsAlert(d: any, org: any) {
-  if (d.donation_source !== "credit_card" || d.is_recurring_renewal) return;
+  if (!["credit_card", "matbia"].includes(d.donation_source) || d.is_recurring_renewal) return;
   const secrets = await getSecrets(org.id);
   if (!secrets.connext_api_key) return;
   const { data: claimed } = await db.from("donations").update({ sms_sent: true })
