@@ -7,6 +7,20 @@ import { levelsOf, monthlyOnly, perPayment, tileText } from "@/lib/sponsor";
 
 const blank = { donor_name: "", phone: "", email: "", is_anonymous: false, dedication_type: "none", dedication_message: "" };
 const FUNDS = { matbia: "Matbia", ojc: "OJC" };
+const cents = (n) => Math.round(Number(n) * 100) / 100;
+const usd = (n) => money(n, cents(n) % 1 ? 2 : 0);
+
+// A donor who goes back (from Stripe, or to another page) finds the form the way they left it. Kept only in this
+// browser tab, for an hour, and never includes Donors Fund numbers. An amount or team in the link wins.
+const DRAFT_MS = 60 * 60 * 1000;
+const draftKey = (id) => `gift-draft:${id}`;
+function readDraft(id) {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(draftKey(id)));
+    if (d && Date.now() - d.at < DRAFT_MS) return d;
+  } catch { /* storage is blocked or empty */ }
+  return null;
+}
 const PLAN_IDLE_MS = 90000; // kiosk: a raffle plan left untouched this long is charged in full
 
 // The whole giving flow for one campaign, for all three campaign types.
@@ -35,12 +49,18 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const [sponsor, setSponsor] = useState({ by: "", message: "" });
   const [team, setTeam] = useState(prefill.team || null);
 
-  const [f, setF] = useState(blank);
+  // What the donor had filled in before leaving the page (regular campaigns on the website only)
+  const [draft] = useState(() => (!kiosk && type === "regular" ? readDraft(campaign.id) : null));
+  const samePage = !!draft && draft.search === window.location.search;
+  const keepAmount = !!draft && (samePage || !(prefill.amount || prefill.monthly || prefill.sponsorship));
+  const [f, setF] = useState(draft ? { ...blank, ...draft.f } : blank);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const [selected, setSelected] = useState(prefill.amount && quick.includes(prefill.amount) ? prefill.amount : null);
-  const [custom, setCustom] = useState(prefill.amount && !quick.includes(prefill.amount) ? String(prefill.amount) : "");
-  const [frequency, setFrequency] = useState(prefill.monthly ? "month" : "one_time");
-  const [count, setCount] = useState(prefill.monthly ? "12" : "");
+  const [selected, setSelected] = useState(keepAmount ? draft.selected : prefill.amount && quick.includes(prefill.amount) ? prefill.amount : null);
+  const [custom, setCustom] = useState(keepAmount ? draft.custom : prefill.amount && !quick.includes(prefill.amount) ? String(prefill.amount) : "");
+  const [frequency, setFrequency] = useState(prefill.monthly && !samePage ? "month" : prefill.sponsorship && !samePage ? "one_time" : draft?.frequency || "one_time");
+  const [count, setCount] = useState(prefill.monthly && !samePage ? "12" : draft?.count || "");
+  // Is the amount the donor entered the whole gift ("total") or what they give each time ("each")? They must say.
+  const [basis, setBasis] = useState(keepAmount ? draft.basis || null : prefill.monthly ? "each" : null);
   const [method, setMethod] = useState("card");
   const [daf, setDaf] = useState({ donor: "", auth: "" });
   const [fund, setFund] = useState({ card: "", exp: "" }); // Matbia or OJC card
@@ -61,6 +81,26 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const levelSplit = !!chosenLevel && (monthlyOnly(chosenLevel) || (splitLevel && Number(chosenLevel.payments) > 1));
   const amount = chosenLevel ? Number(chosenLevel.amount) : custom ? parseFloat(custom) : selected;
   const recurring = frequency !== "one_time";
+  const payments = parseInt(count) || 0;
+  const every = everyLabel(frequency);
+  const splitEach = amount > 0 && payments >= 2 ? cents(amount / payments) : 0; // "total" spread over the payments
+  const each = basis === "total" ? splitEach : cents(amount);
+  const planReady = type === "regular" && !chosenLevel && recurring && amount > 0 && payments >= 2;
+
+  useEffect(() => {
+    if (kiosk || type !== "regular" || step !== "form") return;
+    try {
+      sessionStorage.setItem(draftKey(campaign.id), JSON.stringify({
+        at: Date.now(), search: window.location.search, f, selected, custom, frequency, count, basis,
+      }));
+    } catch { /* storage is blocked: the form just won't be remembered */ }
+  }, [f, selected, custom, frequency, count, basis, step]);
+  // The browser's Back button can show this page exactly as it was, with the button still spinning.
+  useEffect(() => {
+    const shown = (e) => { if (e.persisted) setBusy(false); };
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
 
   useEffect(() => () => { clearInterval(poll.current); clearTimeout(idle.current); }, []);
   // Membership: load the roster so the member can find their name (kiosk only; the public site never sees it).
@@ -85,7 +125,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const reset = () => {
     clearInterval(poll.current); clearTimeout(idle.current);
     setStep("form"); setBusy(false); setError(""); setDonationId(null); setResult(null); setSpinNumber(null); setMonths(1); setSplitOpen(false);
-    setF(blank); setSelected(null); setCustom(""); setFrequency("one_time"); setCount(""); setMethod("card"); setDaf({ donor: "", auth: "" }); setFund({ card: "", exp: "" });
+    setF(blank); setSelected(null); setCustom(""); setFrequency("one_time"); setCount(""); setBasis(null); setMethod("card"); setDaf({ donor: "", auth: "" }); setFund({ card: "", exp: "" });
     setMemberId(null); setSearch(""); setWho(kiosk && type === "membership" ? "" : "new");
     setLevel(null); setSplitLevel(false); setSponsor({ by: "", message: "" }); setTeam(kiosk ? null : team);
   };
@@ -123,6 +163,8 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
     if (type === "regular" && !chosenLevel) {
       if (!amount || amount <= 0) return setError("Please select or enter a donation amount.");
       if (recurring && !(parseInt(count) >= 2)) return setError("Please enter how many payments (2 or more).");
+      if (recurring && !basis) return setError(`Please choose: is ${usd(amount)} the total, or what you want to give every ${every}?`);
+      if (recurring && each < 1) return setError("Each payment has to be at least $1.");
     }
     if (method === "matbia" && frequency === "quarter" && !chosenLevel) return setError("Matbia supports monthly or yearly payments. Please pick one of those, or give once.");
     if (method === "ojc" && (levelSplit || (recurring && !chosenLevel))) return setError("OJC cards can be used for one-time gifts only. Please pick One time, or use another payment method.");
@@ -131,7 +173,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
     try {
       const d = await api("start_donation", {
         campaign_id: campaign.id, ...f,
-        amount, frequency, count: recurring ? parseInt(count) : null,
+        amount: planReady ? each : amount, frequency, count: recurring ? parseInt(count) : null,
         tier_id: tierId, tier_period: period, member_id: memberId,
         team_id: team?.id || null,
         ...(chosenLevel ? { sponsorship: chosenLevel.key, split: levelSplit, parnas_sponsor: sponsor.by, parnas_message: sponsor.message } : {}),
@@ -151,7 +193,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
         const r = await api("pay", {
           donation_id: d.donation_id, method: "card",
           success_url: d.awaiting_spin ? `${base}/donate?spin=${d.donation_id}` : `${window.location.origin}/thank-you?c=${campaign.slug}`,
-          cancel_url: `${base}/donate`,
+          cancel_url: `${base}/donate${type === "regular" ? window.location.search : ""}`,
         });
         window.location.href = r.url;
         return; // keep the button disabled while the browser leaves
@@ -367,7 +409,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
                 </>
               )}
               {!chosenLevel && <>
-              <span className="flow-label">{levels.length ? "Or choose an amount" : "Donation amount"} {recurring ? `(each ${everyLabel(frequency)})` : ""}</span>
+              <span className="flow-label">{levels.length ? "Or choose an amount" : "Donation amount"}</span>
               <div className={`option-grid ${quick.length === 4 ? "four" : ""}`}>
                 {quick.map((amt) => (
                   <button key={amt} type="button" className="option" aria-pressed={selected === amt && !custom} onClick={() => { setSelected(amt); setCustom(""); }}>{money(amt)}</button>
@@ -385,12 +427,29 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
                     ))}
                   </div>
                   {recurring && (
-                    <label className="field">How many payments?
-                      <div className="inline-field">
-                        <input type="number" min="2" max="120" value={count} onChange={(e) => setCount(e.target.value)} placeholder="e.g. 12" />
-                        {amount > 0 && parseInt(count) >= 2 && <span className="hint">{money(amount, 2)} × {parseInt(count)} = <strong>{money(amount * parseInt(count), 2)}</strong> total</span>}
-                      </div>
-                    </label>
+                    <>
+                      <label className="field">{frequency === "month" ? "How many months?" : "How many payments?"}
+                        <div className="inline-field">
+                          <input type="number" min="2" max="120" value={count} onChange={(e) => setCount(e.target.value)} placeholder="e.g. 12" />
+                        </div>
+                      </label>
+                      {planReady && (
+                        <>
+                          <span className="flow-label">Which one do you mean?</span>
+                          <div className="option-grid two basis-grid">
+                            <button type="button" className="option" aria-pressed={basis === "total"} onClick={() => { setBasis("total"); setError(""); }}>
+                              {usd(amount)} total<small>{usd(splitEach)} a {every} × {payments}</small>
+                            </button>
+                            <button type="button" className="option" aria-pressed={basis === "each"} onClick={() => { setBasis("each"); setError(""); }}>
+                              {usd(amount)} every {every}<small>{usd(cents(amount * payments))} in total</small>
+                            </button>
+                          </div>
+                          {basis && (
+                            <p className="note plan-note"><span><strong>{usd(each)} today</strong>, then {usd(each)} a {every} for {payments - 1} more {every}{payments === 2 ? "" : "s"}. <strong>Total {usd(cents(each * payments))}.</strong></span></p>
+                          )}
+                        </>
+                      )}
+                    </>
                   )}
                 </>
               )}
@@ -469,7 +528,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
 
           {error && <p className="note error">{error}</p>}
           <button type="submit" disabled={busy} className={`ner-btn wide ${type === "spin_raffle" ? "" : "gold"}`} style={{ marginTop: 16, minHeight: 56, fontSize: 16 }}>
-            {busy ? <Loader2 size={18} className="animate-spin" /> : type === "spin_raffle" ? `Authorize card (up to ${money(tickets)})` : type === "membership" ? `Join${tier ? ` · ${tier.name}` : ""}` : kiosk && method === "card" ? "Continue to card reader" : levelSplit ? `Donate ${money(perPayment(chosenLevel), perPayment(chosenLevel) % 1 ? 2 : 0)}/mo × ${chosenLevel.payments}` : `Donate${amount > 0 ? ` ${money(amount, amount % 1 ? 2 : 0)}` : ""}`}
+            {busy ? <Loader2 size={18} className="animate-spin" /> : type === "spin_raffle" ? `Authorize card (up to ${money(tickets)})` : type === "membership" ? `Join${tier ? ` · ${tier.name}` : ""}` : kiosk && method === "card" ? "Continue to card reader" : levelSplit ? `Donate ${money(perPayment(chosenLevel), perPayment(chosenLevel) % 1 ? 2 : 0)}/mo × ${chosenLevel.payments}` : planReady ? (basis ? `Donate ${usd(each)}/${every === "month" ? "mo" : every} × ${payments}` : "Donate") : `Donate${amount > 0 ? ` ${money(amount, amount % 1 ? 2 : 0)}` : ""}`}
             {!busy && <ArrowRight size={18} />}
           </button>
           {!kiosk && method === "card" && <p className="muted center" style={{ fontSize: 12, marginTop: 8 }}>You’ll enter your card on Stripe’s secure checkout page.</p>}

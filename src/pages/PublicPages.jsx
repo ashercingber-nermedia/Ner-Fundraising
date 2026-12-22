@@ -246,6 +246,10 @@ export function ThankYouPage() {
   const { org } = useOrg();
   const [params] = useSearchParams();
   const c = params.get("c");
+  // The gift went through, so the form starts fresh next time
+  useEffect(() => {
+    try { Object.keys(sessionStorage).filter((k) => k.startsWith("gift-draft:")).forEach((k) => sessionStorage.removeItem(k)); } catch { /* storage is blocked */ }
+  }, []);
   return (
     <SiteLayout>
       <div className="wrap center-page">

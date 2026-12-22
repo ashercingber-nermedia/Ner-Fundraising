@@ -204,6 +204,7 @@ button.member-row:hover{background:var(--paper)}
 .option small{display:block;font-size:11px;font-weight:600;opacity:.75}
 .option-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .option-grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.basis-grid .option small{display:block;margin-top:3px;font-size:12px;font-weight:500;opacity:.8}
 .field textarea{width:100%;border:1px solid var(--line);border-radius:var(--radius-ner);min-height:80px;padding:8px 12px;background:var(--paper);color:var(--ink);font-size:15px}
 .field .hint{font-weight:500;font-size:12px;color:var(--muted)}
 .inline-field{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
