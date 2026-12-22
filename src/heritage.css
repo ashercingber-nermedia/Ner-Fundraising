@@ -351,3 +351,9 @@ a.sponsor-tile{text-decoration:none}
 .impact-panel .story-wrap.on-dark{color:inherit;opacity:.92;margin-bottom:8px}
 .story-head h1{margin-bottom:10px}
 .story-head .story-wrap{color:var(--muted, #5f6166)}
+
+/* Team donate page: everyone who gave through the team */
+.team-donations{margin-top:22px;padding-top:18px;border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
+.team-donations h3{margin:0 0 6px;font-family:inherit;font-size:17px;font-weight:700}
+.team-donations .member-list{max-height:535px;overflow-y:auto;padding-right:10px}
+.team-donations .donor-row>span{min-width:0;overflow-wrap:anywhere}

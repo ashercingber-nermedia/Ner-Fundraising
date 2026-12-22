@@ -47,6 +47,31 @@ export function DefaultDonate() {
 }
 
 // ───────────── Donate (web) ─────────────
+// Every donation given through one team, newest first (scrolls inside its box when the list is long).
+function TeamDonations({ feed, team, campaign }) {
+  if (!feed) return null;
+  const list = (feed.donations || []).filter((d) => d.team_name === team.name);
+  return (
+    <div className="team-donations">
+      <h3>{list.length ? `${list.length} donation${list.length === 1 ? "" : "s"}` : "Donations"}</h3>
+      {list.length === 0 && <p className="muted">Be the first to give through this team.</p>}
+      <div className="member-list" tabIndex={0} role="region" aria-label={`Donations through ${team.name}`}>
+        {list.map((d) => (
+          <div key={d.id} className="member-row donor-row">
+            <span>{d.display_name}
+              {sponsorLabel(campaign, d.parnas_type) && <small>{sponsorLabel(campaign, d.parnas_type)}</small>}
+              {d.parnas_sponsor && <small>Sponsored by: {d.parnas_sponsor}</small>}
+              {d.parnas_message && <span className="ded">{d.parnas_message}</span>}
+              {["in_honor", "in_memory"].includes(d.dedication_type) && d.dedication_message && <span className="ded">{d.dedication_type === "in_honor" ? "In honor of " : "In memory of "}{d.dedication_message}</span>}
+            </span>
+            <strong>{money(d.amount)}</strong>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DonatePage() {
   const { slug } = useParams();
   const [params] = useSearchParams();
@@ -110,6 +135,7 @@ export function DonatePage() {
             {teamRef && !team && <p className="note warn">That team is no longer part of this campaign. Your gift goes to {campaign.name}.</p>}
             <div className="note"><ShieldCheck size={17} style={{ flex: "none" }} /> Card payments are processed securely by Stripe. Your receipt is emailed to you.</div>
             {org.tax_id && <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>{org.legal_name || org.name} · Tax ID {org.tax_id}</p>}
+            {team && (!team.campaign_id || team.campaign_id === campaign.id) && <TeamDonations feed={feed} team={team} campaign={campaign} />}
           </aside>
         </div>
       </div>
