@@ -7,7 +7,7 @@ import {
 } from "./core.ts";
 import { handleWebhook } from "./webhook.ts";
 import { autoSetupStripe, reconcileStripe } from "./setup.ts";
-import { cardExpiry, chargeMatbia, matbiaCanRepeat, matbiaConfig } from "./funds.ts";
+import { cardExpiry, chargeMatbia, chargeOjc, matbiaCanRepeat, matbiaConfig, ojcConfig } from "./funds.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -299,6 +299,32 @@ async function payMatbia(org: any, d: any, campaign: any, b: any) {
   await db.from("donations").update({ notes: "Matbia did not give a clear answer. Check the Matbia portal before retrying or marking this paid." }).eq("id", d.id).eq("status", "pending");
   console.error("[matbia]", r.message);
   return fail(504, "Matbia did not confirm this payment. Please check with the office before trying again so you are not charged twice.");
+}
+
+// OJC card. OJC has no duplicate protection that we know of, so the donation is claimed first: one donation, one attempt.
+async function payOjc(org: any, d: any, b: any) {
+  const cfg = ojcConfig(org, await getSecrets(org.id), (k) => Deno.env.get(k));
+  if (!org.ojc_enabled || !cfg) fail(400, "OJC is not set up for this organization");
+  const cardNumber = digits(clean(b.fund_card, 40)), exp = cardExpiry(b.fund_exp);
+  if (cardNumber.length !== 16) fail(400, "Please enter the full 16-digit OJC card number");
+  if (!exp) fail(400, "Please enter the card's expiration date as MM/YY");
+  if (d.kind !== "one_time") fail(400, "OJC cards can be used for one-time gifts only. Please pick One time, or use another payment method.");
+  const { data: claimed, error } = await db.from("donations").update({ donation_source: "ojc" })
+    .eq("id", d.id).eq("status", "pending").neq("donation_source", "ojc").select("id");
+  if (error) throw error;
+  if (!claimed?.length) fail(409, "This payment was already sent to OJC. Please check with the office before trying again so you are not charged twice.");
+  const r = await chargeOjc(cfg, { id: d.id, cardNumber, exp, cents: Math.round(Number(d.amount) * 100) });
+  if (r.outcome === "paid") {
+    await completeDonation(d.id, { donation_source: "ojc", notes: `${cfg.test ? "TEST " : ""}OJC reference ${r.reference}`.trim() });
+    return { success: true, confirmationNumber: r.reference };
+  }
+  if (r.outcome === "declined") {
+    await db.from("donations").update({ status: "cancelled" }).eq("id", d.id).eq("status", "pending");
+    return fail(400, r.message);
+  }
+  await db.from("donations").update({ notes: "OJC did not give a clear answer. Check the OJC portal before retrying or marking this paid." }).eq("id", d.id).eq("status", "pending");
+  console.error("[ojc]", r.message);
+  return fail(504, "OJC did not confirm this payment. Please check with the office before trying again so you are not charged twice.");
 }
 
 // Matches a membership payment to the roster (kiosk pick, else email / phone / exact name).
@@ -712,6 +738,11 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
       if (d.kind === "membership") fail(400, "Memberships are paid by card");
       return await payMatbia(org, d, campaign, b);
     }
+    if (b.method === "ojc") {
+      if (d.awaiting_spin) fail(400, "The spin raffle accepts cards only");
+      if (d.kind === "membership") fail(400, "Memberships are paid by card");
+      return await payOjc(org, d, b);
+    }
     return await createCheckout(org, d, campaign, safeReturnUrl(b.success_url, req, org), safeReturnUrl(b.cancel_url, req, org));
   },
 
@@ -1048,6 +1079,11 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
         platform_ready: !!matbiaConfig(org, { matbia_org_handle: "x" }, (k) => Deno.env.get(k)),
         test: !!Deno.env.get("MATBIA_SANDBOX_ORG") && Deno.env.get("MATBIA_SANDBOX_ORG") === org.slug,
       },
+      ojc: {
+        key: !!s.ojc_org_key, on: !!org.ojc_enabled,
+        platform_ready: !!ojcConfig(org, { ojc_org_key: "x" }, (k) => Deno.env.get(k)),
+        test: !!Deno.env.get("OJC_SANDBOX_ORG") && Deno.env.get("OJC_SANDBOX_ORG") === org.slug,
+      },
       raffle_enabled: org.raffle_enabled, plan: org.plan,
       connext: { api_key: !!s.connext_api_key, group: s.connext_group || 1 },
       webhook_url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/api/stripe-webhook?org=${org.slug}`,
@@ -1127,6 +1163,10 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
       const { error: e2 } = await db.rpc("set_org_matbia", { p_org: b.org_id, p_handle: clean(v.matbia_org_handle, 300) });
       if (e2) throw e2;
     }
+    if (v.ojc_org_key) {
+      const { error: e3 } = await db.rpc("set_org_ojc", { p_org: b.org_id, p_key: clean(v.ojc_org_key, 300) });
+      if (e3) throw e3;
+    }
     const s = await getSecrets(b.org_id);
     const patch: any = {
       card_reader_enabled: !!s.stripe_reader_id,
@@ -1139,6 +1179,11 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
       const ready = !!matbiaConfig(await getOrg(b.org_id), s, (k) => Deno.env.get(k));
       if (v.matbia_on && !ready) fail(400, "Matbia can't be switched on yet: it needs your Matbia key and Ner Media's Matbia approval");
       patch.matbia_enabled = !!v.matbia_on;
+    }
+    if ("ojc_on" in v) {
+      const ready = !!ojcConfig(await getOrg(b.org_id), s, (k) => Deno.env.get(k));
+      if (v.ojc_on && !ready) fail(400, "OJC can't be switched on yet: it needs your OJC key and Ner Media's OJC login");
+      patch.ojc_enabled = !!v.ojc_on;
     }
     await db.from("organizations").update(patch).eq("id", b.org_id);
     return { success: true };

@@ -357,7 +357,7 @@ export function Settings() {
         </>}
       </CardContent></Card>
 
-      <Card><CardHeader><CardTitle className="text-brand text-lg">Donors Fund, Matbia and text alerts</CardTitle></CardHeader><CardContent className="space-y-3">
+      <Card><CardHeader><CardTitle className="text-brand text-lg">Donors Fund, Matbia, OJC and text alerts</CardTitle></CardHeader><CardContent className="space-y-3">
         {pay && <>
           {key("donors_fund_api_key", "Donors Fund API key", pay.donors_fund.api_key)}
           {key("donors_fund_validation_token", "Donors Fund validation token", pay.donors_fund.token)}
@@ -367,6 +367,12 @@ export function Settings() {
             {pay.matbia.test && <p className="text-xs text-amber-700">Test mode: Matbia test cards only, no real money.</p>}
             {!pay.matbia.platform_ready && <p className="text-xs text-amber-700">Waiting for Matbia to approve Ner Media. You can save your key now.</p>}
             <label className="text-sm flex items-center gap-2"><input type="checkbox" disabled={!pay.matbia.platform_ready || !(pay.matbia.key || keys.matbia_org_handle)} checked={keys.matbia_on ?? pay.matbia.on} onChange={(e) => setKeys({ ...keys, matbia_on: e.target.checked })} />Offer Matbia on the donation page</label>
+          </div>}
+          {pay.ojc && <div className="border rounded-md p-3 space-y-3">
+            {key("ojc_org_key", "OJC organization API key (OJC portal > settings; copy it, don't press Update)", pay.ojc.key)}
+            {pay.ojc.test && <p className="text-xs text-amber-700">Test mode: OJC test login, no real money.</p>}
+            {!pay.ojc.platform_ready && <p className="text-xs text-amber-700">Waiting for OJC to approve Ner Media. You can save your key now.</p>}
+            <label className="text-sm flex items-center gap-2"><input type="checkbox" disabled={!pay.ojc.platform_ready || !(pay.ojc.key || keys.ojc_org_key)} checked={keys.ojc_on ?? pay.ojc.on} onChange={(e) => setKeys({ ...keys, ojc_on: e.target.checked })} />Offer OJC on the donation page (one-time gifts)</label>
           </div>}
           {key("connext_api_key", "Connext API key (for Texts, and for donation alerts)", pay.connext.api_key)}
           {key("connext_group", "Connext group number for donation alerts", false, "text")}

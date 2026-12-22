@@ -74,4 +74,7 @@ Charging code: `supabase/functions/api/funds.ts`; tests: `tests/matbia.test.mjs`
 2. Save the live token from Matbia as the Supabase secret `MATBIA_API_TOKEN`.
 3. In Admin > Settings, the organization saves its own Matbia API key and ticks "Offer Matbia on the donation page".
 
-Test mode: `MATBIA_SANDBOX_ORG` (one demo organization's slug, never a live customer) and `MATBIA_SANDBOX_TOKEN`.
+OJC works the same way: run `20261222_ojc.sql`, save the live login from OJC as `OJC_API_USER` and `OJC_API_PASS`, and the
+organization saves its OJC API key. One-time gifts only. Test mode: `OJC_SANDBOX_ORG`, `OJC_SANDBOX_USER`, `OJC_SANDBOX_PASS`.
+
+Matbia test mode: `MATBIA_SANDBOX_ORG` (one demo organization's slug, never a live customer) and `MATBIA_SANDBOX_TOKEN`.
