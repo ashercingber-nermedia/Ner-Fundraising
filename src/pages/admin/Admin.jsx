@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Outlet } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Download, Eye, EyeOff, Link2, Loader2, Mail, MailCheck, Monitor, Pencil, Tablet, Trash2, Upload, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Eye, EyeOff, Link2, Loader2, Mail, MailCheck, Monitor, Pencil, Tablet, Trash2, Upload, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -210,6 +210,19 @@ function downloadCsv(name, rows) {
 const truthy = (v) => /^(true|1|yes)$/i.test(String(v).trim());
 
 // ───────────── Donations ─────────────
+// Columns that can be sorted by clicking their heading, and the direction the first click gives.
+const sortCols = { Date: "desc", Donor: "asc", Amount: "desc" };
+const byNewest = (a, b) => new Date(b.created_at) - new Date(a.created_at);
+function sortDonations(list, { col, dir }) {
+  const s = dir === "asc" ? 1 : -1;
+  const name = (d) => (d.donor_name || "").trim();
+  return [...list].sort((a, b) => {
+    if (col === "Date") return s * -byNewest(a, b);
+    if (col === "Amount") return s * (Number(a.amount) - Number(b.amount)) || byNewest(a, b);
+    if (!name(a) || !name(b)) return (name(a) ? 0 : 1) - (name(b) ? 0 : 1) || byNewest(a, b); // no name: always last
+    return s * name(a).localeCompare(name(b), "en", { sensitivity: "base" }) || byNewest(a, b);
+  });
+}
 export function Donations() {
   const { org } = useOrg();
   const { campaigns } = useCampaigns();
@@ -218,6 +231,8 @@ export function Donations() {
   const [campaignId, setCampaignId] = useState("");
   const [status, setStatus] = useState("completed");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState({ col: "Date", dir: "desc" });
+  const sortBy = (col) => setSort((x) => ({ col, dir: x.col === col ? (x.dir === "asc" ? "desc" : "asc") : sortCols[col] }));
   const [busyId, setBusyId] = useState(null);
   const [edit, setEdit] = useState(null);
   const startEdit = (d) => setEdit({ id: d.id, name: d.display_name && d.display_name !== "Anonymous" ? d.display_name : d.donor_name || "", anon: !!d.is_anonymous, team: d.team_id || "", campaign: d.campaign_id });
@@ -233,9 +248,9 @@ export function Donations() {
   const { data: teams = [] } = useTeams();
   const tName = (id) => teams.find((t) => t.id === id)?.name || "";
 
-  const rows = useMemo(() => donations.filter((d) =>
+  const rows = useMemo(() => sortDonations(donations.filter((d) =>
     (!campaignId || d.campaign_id === campaignId) && (status === "all" || d.status === status) &&
-    (!search || `${d.donor_name} ${d.email} ${d.phone} ${d.cardholder_name}`.toLowerCase().includes(search.toLowerCase()))), [donations, campaignId, status, search]);
+    (!search || `${d.donor_name} ${d.email} ${d.phone} ${d.cardholder_name}`.toLowerCase().includes(search.toLowerCase()))), sort), [donations, campaignId, status, search, sort]);
   const total = rows.filter((d) => d.status === "completed" && !(d.is_recurring_renewal && d.kind !== "membership")).reduce((n, d) => n + Number(d.amount), 0);
 
   const patch = async (id, values) => { const { error } = await supabase.from("donations").update(values).eq("id", id); if (error) toast.error(error.message); else refresh(); };
@@ -339,11 +354,18 @@ export function Donations() {
       </div>
       <div className="bg-white rounded-xl shadow overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-left text-brand/60 border-b"><tr>{["Date", "Donor", "Amount", "Campaign", "Paid by", "Status", ""].map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr></thead>
+          <thead className="text-left text-brand/60 border-b"><tr>{["Date", "Donor", "Amount", "Campaign", "Paid by", "Status", ""].map((h) => {
+            const on = sort.col === h, Icon = on ? (sort.dir === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
+            return (
+              <th key={h} className="p-3 font-medium" aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+                {sortCols[h] ? <button type="button" title={`Sort by ${h.toLowerCase()}`} onClick={() => sortBy(h)} className={`inline-flex items-center gap-1 hover:text-brand ${on ? "text-brand font-semibold" : ""}`}>{h}<Icon className={`w-3.5 h-3.5 ${on ? "" : "opacity-50"}`} /></button> : h}
+              </th>
+            );
+          })}</tr></thead>
           <tbody>
             {rows.slice(0, 500).map((d) => (
               <tr key={d.id} className={`border-b last:border-0 ${d.show_on_projector ? "" : "bg-gray-50 text-gray-500"}`}>
-                <td className="p-3 whitespace-nowrap">{new Date(d.created_at).toLocaleDateString("en-US")}</td>
+                <td className="p-3 whitespace-nowrap">{new Date(d.created_at).toLocaleDateString("en-US")}<p className="text-xs text-gray-500">{new Date(d.created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</p></td>
                 <td className="p-3">
                   <p className="font-medium text-brand">{d.donor_name || "—"}{d.is_anonymous ? " (anonymous)" : ""}</p>
                   {!d.is_anonymous && d.display_name && d.display_name !== d.donor_name && <p className="text-xs text-brand/80">Shows on website as: {d.display_name}</p>}
