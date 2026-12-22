@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { teamRef } from "@/lib/team";
+import Story from "@/components/Story";
 import { Link, useParams } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { QRCodeSVG } from "qrcode.react";
@@ -25,7 +26,6 @@ function NotAvailable() {
 export function OrgHome() {
   const { org } = useOrg();
   const { campaigns, defaultCampaign, isLoading } = useCampaigns();
-  const [storyOpen, setStoryOpen] = useState(false);
   if (isLoading) return <Spinner />;
   const active = campaigns.filter((c) => c.is_active).sort((a, b) => (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0));
   const hero = org.theme?.hero_image || "/stock/sanctuary.jpg";
@@ -33,8 +33,6 @@ export function OrgHome() {
   const words = org.name.trim().split(/\s+/);
   const long = org.name.length > 22;
   const marble = org.theme?.layout === "marble";
-  const paras = (org.about_text || "").split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
-  const longStory = (org.about_text || "").length > 220;
   const phoneSafe = (text) => text.split(/(\(?\d{3}\)?[ -.]?\d{3}-\d{4})/).map((part, k) => (k % 2 ? <span key={k} style={{ whiteSpace: "nowrap" }}>{part}</span> : part));
   return (
     <SiteLayout>
@@ -48,15 +46,7 @@ export function OrgHome() {
                 {org.theme?.hebrew_name && <div className="hero-hebrew" dir="rtl" lang="he">{org.theme.hebrew_name}</div>}
                 <h1>{org.theme?.hero_title || org.name}</h1>
                 <div className="hero-rule" />
-                {org.about_text && !longStory && <p>{phoneSafe(org.about_text)}</p>}
-                {org.about_text && longStory && (
-                  <>
-                    <div id="hero-story" className={`hero-story${storyOpen ? "" : " closed"}`}>
-                      {paras.map((t, i) => <p key={i} className={/[a-z]/.test(t) ? "" : "shout"}>{phoneSafe(t)}</p>)}
-                    </div>
-                    <button type="button" className="story-more" aria-expanded={storyOpen} aria-controls="hero-story" onClick={() => setStoryOpen((o) => !o)}>{storyOpen ? "Read less" : "Read more"}</button>
-                  </>
-                )}
+                {org.about_text && <Story text={org.about_text} id="hero-story" />}
               </>
             ) : (
               <>
@@ -156,9 +146,11 @@ export default function CampaignPage() {
             <div className="detail-col">
             <section className="panel impact-panel">
               <div className="eyebrow">{typeTag[c.type]}</div>
-              <h1>{c.name}</h1>
-              {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
-              {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
+              <h1>{org.theme?.hero_title || c.name}</h1>
+              {org.theme?.hero_title && org.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
+                {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
+                {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
+              </>}
               <div className="impact-number">{money(raised)}</div>
               <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
               {goal > 0 && <Progress raised={raised} goal={goal} />}
@@ -276,9 +268,11 @@ export default function CampaignPage() {
           <div className="screen-grid campaign-detail">
           <section className="panel impact-panel">
             <div className="eyebrow">{typeTag[c.type]}</div>
-            <h1>{c.name}</h1>
-            {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
-            {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
+            <h1>{org.theme?.hero_title || c.name}</h1>
+            {org.theme?.hero_title && org.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
+              {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
+              {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
+            </>}
             <div className="impact-number">{money(raised)}</div>
             <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
             {goal > 0 && <Progress raised={raised} goal={goal} />}

@@ -23,12 +23,7 @@
 /* Marble look: no trust strip and no "Ways to give / Our Campaign" heading */
 .theme-marble .trust-strip{display:none}
 .theme-marble .campaigns .section-top{display:none}
-/* Long hero story: first two lines, then Read more */
-.theme-marble .org-hero.marble .hero-story{max-width:600px;color:rgb(var(--brand-rgb) / .82);font-size:16px;line-height:1.55}
-.theme-marble .org-hero.marble .hero-story p{margin:0 0 14px;max-width:none}
-.theme-marble .org-hero.marble .hero-story .shout{font-weight:700;letter-spacing:.02em;color:var(--ink)}
-.theme-marble .org-hero.marble .hero-story.closed{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.theme-marble .org-hero.marble .hero-story.closed p{display:inline;margin:0}
-.theme-marble .org-hero.marble .hero-story.closed p::after{content:" "}
-.theme-marble .story-more{background:none;border:0;color:var(--ink);font:600 14px Inter,system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:10px 12px;margin:4px 0 14px;min-height:44px}
-.theme-marble .story-more:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+/* Long hero story on the marble home page */
+.theme-marble .org-hero.marble .story-wrap{max-width:600px;color:rgb(var(--brand-rgb) / .82)}
+.theme-marble .org-hero.marble .story-block p{max-width:none;margin:0 0 14px;color:inherit}
+.theme-marble .org-hero.marble .story-block.closed p{margin:0}

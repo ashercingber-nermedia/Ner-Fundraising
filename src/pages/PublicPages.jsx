@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Story from "@/components/Story";
 import { teamSlug } from "@/lib/team";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CircleCheck, Loader2, Mail, ShieldCheck, WifiOff } from "lucide-react";
@@ -71,10 +72,17 @@ export function DonatePage() {
         <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> Back to {campaign.name}</Link>
         {campaign.type === "regular"
           ? (
+            org.theme?.hero_title && org.about_text ? (
+              <header className="subhead story-head">
+                <h1>{org.theme.hero_title}</h1>
+                <Story text={org.about_text} id="donate-story" />
+              </header>
+            ) : (
             <header className="subhead">
               <p style={{ fontFamily: "var(--heading)", fontSize: "clamp(22px,2.6vw,32px)", fontWeight: 500, lineHeight: 1.1, marginBottom: 6 }}>Yes! I would like to support</p>
               <h1>{org.name}!</h1>
             </header>
+            )
           )
           : <Subhead label={org.name} title={title} />}
         <div className="screen-grid checkout-grid">

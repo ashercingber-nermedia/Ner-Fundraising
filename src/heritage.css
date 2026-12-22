@@ -340,3 +340,17 @@ a.sponsor-tile{text-decoration:none}
 .side-teams .team-card h3{font-size:17px}
 @media(max-width:760px){.with-teams .detail-col{display:contents}.with-teams .detail-col>*{order:4}.with-teams .detail-col>.impact-panel{order:1}.with-teams .detail-col>.side-teams{order:2}.with-teams .detail-col>.donate-panel{order:3}.with-teams .detail-col>.share-panel{order:5}}
 .side-teams .team-card .team-photo:not(:has(img)){aspect-ratio:auto;height:60px}
+/* Story with Read more (home, campaign and donate pages) */
+.story-wrap{display:flex;flex-direction:column;align-items:inherit;max-width:640px}
+.story-block{font-size:16px;line-height:1.55;white-space:pre-line}
+.story-block p{margin:0 0 12px}
+.story-block .shout{font-weight:700;letter-spacing:.02em}
+.story-block.closed{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.story-block.closed p{display:inline;margin:0}
+.story-block.closed p::after{content:" "}
+.story-more{align-self:flex-start;background:none;border:0;color:inherit;font:600 14px Inter,system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:10px 0;margin:2px 0 8px;min-height:44px}
+.org-hero .story-more{align-self:center;padding-inline:12px}
+.story-more:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.impact-panel .story-wrap.on-dark{color:inherit;opacity:.92;margin-bottom:8px}
+.story-head h1{margin-bottom:10px}
+.story-head .story-wrap{color:var(--muted, #5f6166)}
