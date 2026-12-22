@@ -72,9 +72,9 @@ export function DonatePage() {
         <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> Back to {campaign.name}</Link>
         {campaign.type === "regular"
           ? (
-            org.theme?.hero_title && org.about_text ? (
+            (org.theme?.hero_title || org.theme?.story_pages) && org.about_text ? (
               <header className="subhead story-head">
-                <h1>{org.theme.hero_title}</h1>
+                {org.theme.hero_title ? <h1>{org.theme.hero_title}</h1> : <h1 className="sr-only">{org.name}</h1>}
                 <Story text={org.about_text} id="donate-story" />
               </header>
             ) : (

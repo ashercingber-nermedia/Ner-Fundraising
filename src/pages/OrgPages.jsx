@@ -44,7 +44,7 @@ export function OrgHome() {
             {marble ? (
               <>
                 {org.theme?.hebrew_name && <div className="hero-hebrew" dir="rtl" lang="he">{org.theme.hebrew_name}</div>}
-                <h1>{org.theme?.hero_title || org.name}</h1>
+                {org.theme?.story_pages && !org.theme?.hero_title ? <h1 className="sr-only">{org.name}</h1> : <h1>{org.theme?.hero_title || org.name}</h1>}
                 <div className="hero-rule" />
                 {org.about_text && <Story text={org.about_text} id="hero-story" />}
               </>
@@ -147,8 +147,8 @@ export default function CampaignPage() {
             <div className="detail-col">
             <section className="panel impact-panel">
               <div className="eyebrow">{typeTag[c.type]}</div>
-              <h1>{org?.theme?.hero_title || c.name}</h1>
-              {org?.theme?.hero_title && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
+              {org?.theme?.story_pages && !org?.theme?.hero_title ? <h1 className="sr-only">{c.name}</h1> : <h1>{org?.theme?.hero_title || c.name}</h1>}
+              {(org?.theme?.hero_title || org?.theme?.story_pages) && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
                 {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
                 {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
               </>}
@@ -269,8 +269,8 @@ export default function CampaignPage() {
           <div className="screen-grid campaign-detail">
           <section className="panel impact-panel">
             <div className="eyebrow">{typeTag[c.type]}</div>
-            <h1>{org?.theme?.hero_title || c.name}</h1>
-            {org?.theme?.hero_title && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
+            {org?.theme?.story_pages && !org?.theme?.hero_title ? <h1 className="sr-only">{c.name}</h1> : <h1>{org?.theme?.hero_title || c.name}</h1>}
+            {(org?.theme?.hero_title || org?.theme?.story_pages) && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
               {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
               {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
             </>}

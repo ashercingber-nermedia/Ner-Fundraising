@@ -345,9 +345,6 @@ a.sponsor-tile{text-decoration:none}
 .story-block{font-size:16px;line-height:1.55;white-space:pre-line}
 .story-block p{margin:0 0 12px}
 .story-block .shout{font-weight:700;letter-spacing:.02em}
-.story-block.closed{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.story-block.closed p{display:inline;margin:0}
-.story-block.closed p::after{content:" "}
 .story-more{align-self:flex-start;background:none;border:0;color:inherit;font:600 14px Inter,system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:10px 0;margin:2px 0 8px;min-height:44px}
 .org-hero .story-more{align-self:center;padding-inline:12px}
 .story-more:focus-visible{outline:2px solid currentColor;outline-offset:3px}

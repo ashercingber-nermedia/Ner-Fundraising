@@ -26,4 +26,3 @@
 /* Long hero story on the marble home page */
 .theme-marble .org-hero.marble .story-wrap{max-width:600px;color:rgb(var(--brand-rgb) / .82)}
 .theme-marble .org-hero.marble .story-block p{max-width:none;margin:0 0 14px;color:inherit}
-.theme-marble .org-hero.marble .story-block.closed p{margin:0}
