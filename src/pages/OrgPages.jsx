@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { teamRef } from "@/lib/team";
 import Story from "@/components/Story";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { QRCodeSVG } from "qrcode.react";
 import { ArrowLeft, ArrowRight, HandHeart, Link2, Maximize, Minimize, Receipt, ShieldCheck, Trophy } from "lucide-react";
@@ -42,6 +42,11 @@ function NotAvailable() {
 export function OrgHome() {
   const { org } = useOrg();
   const { listed, defaultCampaign, isLoading } = useCampaigns();
+  const { hash } = useLocation();
+  // The list appears after the page loads, so the browser can't jump to /#campaigns by itself
+  useEffect(() => {
+    if (!isLoading && hash === "#campaigns") document.getElementById("campaigns")?.scrollIntoView();
+  }, [isLoading, hash]);
   if (isLoading) return <Spinner />;
   const active = [...listed].sort((a, b) => (a.is_closed ? 1 : 0) - (b.is_closed ? 1 : 0) || (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0));
   const hero = org.theme?.hero_image || "/stock/sanctuary.jpg";

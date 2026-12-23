@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { queryClientInstance } from "@/lib/query-client";
@@ -51,6 +51,23 @@ function useRightAddress(org) {
   return !url;
 }
 
+// Links to a completed campaign that were already shared: opening one goes to the campaigns list on the main page
+// (a team's link keeps its team). Clicking the completed campaign's card inside the site still shows its page.
+function SharedLink({ children }) {
+  const { slug } = useParams();
+  const { key, search } = useLocation(); // key is "default" only when the visitor arrived straight on this address
+  const { bySlug, listed, onOwnAddress, isLoading } = useCampaigns();
+  if (key !== "default") return children;
+  if (isLoading) return <Spinner />;
+  const c = bySlug(slug);
+  if (!c?.is_closed || c.is_unlisted || onOwnAddress || !listed.some((x) => !x.is_closed)) return children;
+  const params = new URLSearchParams(search);
+  const team = params.get("team");
+  params.delete("team");
+  const rest = params.toString();
+  return <Navigate to={team ? `/team/${encodeURIComponent(team)}${rest ? `?${rest}` : ""}` : "/#campaigns"} replace />;
+}
+
 function Site() {
   const { org, isAdmin } = useOrg();
   const here = useRightAddress(org);
@@ -74,9 +91,9 @@ function Site() {
     <Routes>
       <Route path="/" element={hostCampaignId(org) ? <CampaignPage /> : classic ? <ClassicHome /> : <OrgHome />} />
       <Route path="/screen" element={classic && !hostCampaignId(org) ? <ClassicHome /> : <ProjectorPage />} />
-      <Route path="/c/:slug" element={<CampaignPage />} />
+      <Route path="/c/:slug" element={<SharedLink><CampaignPage /></SharedLink>} />
       <Route path="/c/:slug/screen" element={<ProjectorPage />} />
-      <Route path="/c/:slug/donate" element={<DonatePage />} />
+      <Route path="/c/:slug/donate" element={<SharedLink><DonatePage /></SharedLink>} />
       <Route path="/team/:ref" element={<TeamLink />} />
       <Route path="/donate" element={<DefaultDonate />} />
       <Route path="/c/:slug/all" element={<AllDonationsPage />} />
