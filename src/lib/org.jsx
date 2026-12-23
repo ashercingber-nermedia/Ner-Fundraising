@@ -109,6 +109,15 @@ export function OrgProvider({ children }) {
   );
 }
 
+// Joined campaigns (theme.combined, see CombinedTotal.jsx) can have one main address: combined.home is a campaign's slug.
+// The home page and the joined campaigns' own pages all open there. Team, donate, screen and admin links are not touched.
+export function joinedHome(org, listed) {
+  const { home, stages = [] } = org?.theme?.combined || {};
+  if (!home || hostCampaignId(org)) return null;
+  const slugs = stages.map((s) => listed.find((c) => c.id === s.campaign)?.slug);
+  return slugs.every(Boolean) && slugs.includes(home) ? { path: `/c/${home}`, slugs } : null;
+}
+
 // Campaigns for this organization (the public sees active ones; admins see all).
 export function useCampaigns() {
   const { org, isAdmin } = useOrg();

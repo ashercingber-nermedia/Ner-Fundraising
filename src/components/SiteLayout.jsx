@@ -1,7 +1,7 @@
 import { Link, NavLink } from "react-router-dom";
 import { Flame } from "lucide-react";
 import NerBadge from "@/components/NerBadge";
-import { useCampaigns, useOrg } from "@/lib/org";
+import { useCampaigns, useOrg, joinedHome } from "@/lib/org";
 
 // Shared frame for an organization's public pages: header with logo and name, footer with the Ner Media badge.
 export function OrgMark({ org }) {
@@ -16,7 +16,8 @@ export default function SiteLayout({ children, nav = true, className = "", campa
   const alone = !onOwnAddress && campaign?.is_unlisted ? campaign : null;
   const active = alone ? [alone] : listed;
   const main = alone || defaultCampaign;
-  const home = alone ? `/c/${alone.slug}` : "/";
+  const joined = joinedHome(org, listed); // one main page: no Home or Campaigns links to go back and forth with
+  const home = alone ? `/c/${alone.slug}` : joined ? joined.path : "/";
   const city = shortAddress(org.address);
   return (
     <div className={`ner ${className}`}>
@@ -28,8 +29,8 @@ export default function SiteLayout({ children, nav = true, className = "", campa
           </Link>
           {nav && (
             <nav aria-label="Organization" className="org-nav">
-              {!alone && !onOwnAddress && <NavLink to="/" end>Home</NavLink>}
-              {active.length > 1 && <a href="/#campaigns">Campaigns</a>}
+              {!alone && !joined && !onOwnAddress && <NavLink to="/" end>Home</NavLink>}
+              {!joined && active.length > 1 && <a href="/#campaigns">Campaigns</a>}
               {main && <Link to={`/c/${main.slug}/donate`} className="ner-btn gold">{main.type === "membership" ? "Join" : main.type === "spin_raffle" ? "Spin to give" : "Donate"}</Link>}
             </nav>
           )}

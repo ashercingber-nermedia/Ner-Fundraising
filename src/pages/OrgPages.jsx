@@ -185,12 +185,12 @@ export default function CampaignPage() {
             <section className="panel impact-panel">
               <div className="eyebrow">{typeTag[c.type]}</div>
               {org?.theme?.story_pages && !org?.theme?.hero_title ? <h1 className="sr-only">{c.name}</h1> : <h1>{org?.theme?.hero_title || combined?.title || c.name}</h1>}
-              {(org?.theme?.hero_title || org?.theme?.story_pages) && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
+              {(org?.theme?.hero_title || org?.theme?.story_pages || (combined && org?.theme?.combined?.home)) && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
                 {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
                 {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
               </>}
               {closed && <CompletedStamp />}
-              {combined ? <CombinedTotal combined={combined} className="on-dark" /> : <>
+              {combined ? <><CombinedTotal combined={combined} className="on-dark" />{combined.open.length > 0 && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : <>
               <div className="impact-number">{money(raised)}</div>
               <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
               {goal > 0 && <Progress raised={raised} goal={goal} />}
@@ -312,12 +312,12 @@ export default function CampaignPage() {
           <section className="panel impact-panel">
             <div className="eyebrow">{typeTag[c.type]}</div>
             {org?.theme?.story_pages && !org?.theme?.hero_title ? <h1 className="sr-only">{c.name}</h1> : <h1>{org?.theme?.hero_title || combined?.title || c.name}</h1>}
-            {(org?.theme?.hero_title || org?.theme?.story_pages) && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
+            {(org?.theme?.hero_title || org?.theme?.story_pages || (combined && org?.theme?.combined?.home)) && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
               {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
               {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
             </>}
             {closed && <CompletedStamp />}
-            {combined ? <CombinedTotal combined={combined} className="on-dark" /> : <>
+            {combined ? <><CombinedTotal combined={combined} className="on-dark" />{combined.open.length > 0 && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : <>
             <div className="impact-number">{money(raised)}</div>
             <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
             {goal > 0 && <Progress raised={raised} goal={goal} />}

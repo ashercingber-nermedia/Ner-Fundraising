@@ -220,3 +220,5 @@ button:focus-visible {
 .stage-picker strong,.stage-picker span{display:block}
 .stage-picker strong{font-size:18px}
 .ner .stage-picker a.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.ner .impact-panel a.ner-btn.combined-donate{margin-top:20px;width:100%;background:#fff;border-color:#fff;color:var(--ink)!important}
+.impact-panel h1+.story-wrap{margin-top:12px}
