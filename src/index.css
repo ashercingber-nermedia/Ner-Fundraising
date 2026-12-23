@@ -232,3 +232,7 @@ button:focus-visible {
 .whole-parts small{font-size:14px;opacity:.85}
 .whole-parts strong{font-size:18px}
 .whole .combined-foot{border-top:0;margin-top:0}
+/* Joined page without teams: the donor list sits beside the graph, under the donate box */
+.same-grid{display:contents}
+.side-donors>.detail-col{display:flex;flex-direction:column;gap:22px;min-width:0}
+@media(min-width:761px){.side-donors{grid-template-rows:auto 1fr}.side-donors>.detail-col{grid-column:2;grid-row:1/span 2}.side-donors>.share-panel{grid-column:1}}

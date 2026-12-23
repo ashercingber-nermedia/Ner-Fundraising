@@ -310,7 +310,7 @@ export default function CampaignPage() {
             </div>
           </div>
         ) : (
-          <div className="screen-grid campaign-detail">
+          <div className={`screen-grid campaign-detail ${whole ? "side-donors" : ""}`}>
           <section className="panel impact-panel">
             <div className="eyebrow">{typeTag[c.type]}</div>
             {org?.theme?.story_pages && !org?.theme?.hero_title ? <h1 className="sr-only">{c.name}</h1> : <h1>{org?.theme?.hero_title || combined?.title || c.name}</h1>}
@@ -327,6 +327,7 @@ export default function CampaignPage() {
             </>}
             {c.tag_labels?.length > 0 && <div className="raffle-facts" style={{ gridTemplateColumns: `repeat(${Math.min(c.tag_labels.length, 4)},minmax(0,1fr))` }}>{c.tag_labels.map((t) => <div key={t} style={{ background: "#ffffff14", borderColor: "#ffffff33", color: "#fff" }}><small style={{ color: "#f3e8d2", fontSize: 12, fontWeight: 700 }}>{t}</small></div>)}</div>}
           </section>
+          <div className={whole ? "detail-col" : "same-grid"}>
           {closed ? <ClosedPanel c={c} defaultCampaign={defaultCampaign} /> : (
           <section className="panel donate-panel">
             <div className="eyebrow"><HandHeart size={15} /> {isMember ? "Membership" : isSpin ? "Spin raffle" : "Give to this campaign"}</div>
@@ -407,6 +408,7 @@ export default function CampaignPage() {
             {donations.length > 6 && <Link to={`/c/${c.slug}/all`} className="see-all">See all {donations.length}</Link>}
           </section>
           )}
+          </div>
           <section className="panel share-panel">
             <div className="eyebrow">Spread the word</div>
             <h2>Share this campaign</h2>
