@@ -172,3 +172,10 @@ button:focus-visible {
     appearance: textfield;
   }
 }
+/* Completed campaign stamp (campaign reached its goal; giving turned off) */
+.completed-stamp{display:inline-block;align-self:flex-start;margin:6px 0 14px;padding:6px 18px;border:3px double #b3261e;border-radius:8px;color:#b3261e;background:#fffdf8e6;font-weight:800;font-size:22px;letter-spacing:.18em;text-transform:uppercase;transform:rotate(-6deg);line-height:1.1;box-shadow:0 0 0 1px #b3261e22}
+.completed-stamp.small{position:absolute;right:12px;bottom:12px;margin:0;font-size:14px;padding:4px 12px}
+.card-image{position:relative}
+.closed-panel{text-align:center;display:flex;flex-direction:column;align-items:center}
+.closed-panel .completed-stamp{align-self:center;font-size:30px;margin:8px 0 18px}
+.projector-stage footer .completed-stamp{margin:0;font-size:2.2cqw}

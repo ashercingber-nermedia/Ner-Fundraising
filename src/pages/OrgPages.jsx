@@ -18,6 +18,22 @@ const dedication = (d) =>
 const shown = (c, d) => (c.type === "membership" && d.tier_name ? d.tier_name : c.type === "spin_raffle" && d.ticket_number ? `Ticket #${d.ticket_number}` : money(d.amount));
 const actionLabel = (c) => (c.type === "membership" ? "Become a member" : c.type === "spin_raffle" ? "Spin to give" : "Donate now");
 
+// A campaign that reached its goal: the page and totals stay up, giving is turned off.
+export function CompletedStamp({ small = false }) {
+  return <div className={`completed-stamp${small ? " small" : ""}`} role="img" aria-label="Campaign completed">Completed</div>;
+}
+function ClosedPanel({ c, defaultCampaign }) {
+  const other = defaultCampaign && defaultCampaign.id !== c.id ? defaultCampaign : null;
+  return (
+    <section className="panel donate-panel closed-panel">
+      <CompletedStamp />
+      <h2>Goal reached. Thank you!</h2>
+      <p className="muted">This campaign is complete and is no longer taking donations.</p>
+      {other && <Link to={`/c/${other.slug}`} className="ner-btn gold wide">Give to {other.name} <ArrowRight size={16} /></Link>}
+    </section>
+  );
+}
+
 function NotAvailable() {
   return <SiteLayout><div className="wrap center-page"><div className="panel"><h2>This campaign is not available</h2><Link to="/" className="ner-btn">Back to home</Link></div></div></SiteLayout>;
 }
@@ -27,7 +43,7 @@ export function OrgHome() {
   const { org } = useOrg();
   const { listed, defaultCampaign, isLoading } = useCampaigns();
   if (isLoading) return <Spinner />;
-  const active = [...listed].sort((a, b) => (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0));
+  const active = [...listed].sort((a, b) => (a.is_closed ? 1 : 0) - (b.is_closed ? 1 : 0) || (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0));
   const hero = org.theme?.hero_image || "/stock/sanctuary.jpg";
   const city = shortAddress(org.address);
   const words = org.name.trim().split(/\s+/);
@@ -92,13 +108,13 @@ function CampaignCard({ c, i }) {
   const count = c.type === "membership" ? `${feed?.members_paid || 0} members paid` : c.type === "spin_raffle" ? `${feed?.tickets_sold?.length || 0} of ${c.ticket_count || 0} tickets` : `${feed?.donors || 0} donation${feed?.donors === 1 ? "" : "s"}`;
   return (
     <Link to={`/c/${c.slug}`} className="campaign-card">
-      <div className="card-image"><img src={stockImage(c, i, org)} alt="" /><span>{typeTag[c.type]?.toUpperCase()}</span></div>
+      <div className="card-image"><img src={stockImage(c, i, org)} alt="" /><span>{typeTag[c.type]?.toUpperCase()}</span>{c.is_closed && <CompletedStamp small />}</div>
       <div className="card-body">
         <h3>{c.name}</h3>
         <p>{c.headline || c.description || ""}</p>
         <div className="goal-line"><strong>{money(raised)}</strong>{goal > 0 && <small>of {money(goal)}</small>}</div>
         {goal > 0 && <Progress raised={raised} goal={goal} />}
-        <div className="card-end"><span>{count}</span><span>View campaign <ArrowRight size={15} /></span></div>
+        <div className="card-end"><span>{count}</span><span>{c.is_closed ? "Completed" : <>View campaign <ArrowRight size={15} /></>}</span></div>
       </div>
     </Link>
   );
@@ -111,6 +127,7 @@ export default function CampaignPage() {
   const { listed, onOwnAddress, bySlug, defaultCampaign, isLoading } = useCampaigns();
   const campaign = slug ? bySlug(slug) : defaultCampaign;
   const { data: feed } = useFeed(campaign?.id, 8000);
+  const closed = !!campaign?.is_closed;
   const [amount, setAmount] = useState(null);
   const [custom, setCustom] = useState("");
   const [copied, setCopied] = useState("");
@@ -152,6 +169,7 @@ export default function CampaignPage() {
                 {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
                 {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
               </>}
+              {closed && <CompletedStamp />}
               <div className="impact-number">{money(raised)}</div>
               <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
               {goal > 0 && <Progress raised={raised} goal={goal} />}
@@ -185,12 +203,13 @@ export default function CampaignPage() {
                       <h3>{t.name}</h3>
                       <div className="goal-line"><strong>{money(t.raised)}</strong><small>{Number(t.goal) > 0 ? `of ${money(t.goal)}` : "raised so far"}</small></div>
                       {Number(t.goal) > 0 && <Progress raised={Number(t.raised)} goal={Number(t.goal)} />}
-                      <Link to={`${donateUrl}?team=${teamRef(t, feed.teams)}`} className="ner-btn gold">Donate to this team <ArrowRight size={15} /></Link>
+                      {!closed && <Link to={`${donateUrl}?team=${teamRef(t, feed.teams)}`} className="ner-btn gold">Donate to this team <ArrowRight size={15} /></Link>}
                     </div>
                   </div>
                 ))}
               </div>
             </section>
+            {closed ? <ClosedPanel c={c} defaultCampaign={defaultCampaign} /> : (
             <section className="panel donate-panel">
               <div className="eyebrow"><HandHeart size={15} /> {isMember ? "Membership" : isSpin ? "Spin raffle" : "Give to this campaign"}</div>
               {isMember ? (
@@ -253,6 +272,7 @@ export default function CampaignPage() {
                 </>
               )}
             </section>
+            )}
             <section className="panel share-panel">
               <div className="eyebrow">Spread the word</div>
               <h2>Share this campaign</h2>
@@ -274,12 +294,14 @@ export default function CampaignPage() {
               {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
               {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
             </>}
+            {closed && <CompletedStamp />}
             <div className="impact-number">{money(raised)}</div>
             <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
             {goal > 0 && <Progress raised={raised} goal={goal} />}
             <div className="goal-line">{goal > 0 && <span>{Math.round((raised / goal) * 100)}% funded</span>}<span>{counts}</span></div>
             {c.tag_labels?.length > 0 && <div className="raffle-facts" style={{ gridTemplateColumns: `repeat(${Math.min(c.tag_labels.length, 4)},minmax(0,1fr))` }}>{c.tag_labels.map((t) => <div key={t} style={{ background: "#ffffff14", borderColor: "#ffffff33", color: "#fff" }}><small style={{ color: "#f3e8d2", fontSize: 12, fontWeight: 700 }}>{t}</small></div>)}</div>}
           </section>
+          {closed ? <ClosedPanel c={c} defaultCampaign={defaultCampaign} /> : (
           <section className="panel donate-panel">
             <div className="eyebrow"><HandHeart size={15} /> {isMember ? "Membership" : isSpin ? "Spin raffle" : "Give to this campaign"}</div>
             {isMember ? (
@@ -342,6 +364,7 @@ export default function CampaignPage() {
               </>
             )}
           </section>
+          )}
           <section className="panel">
             <div className="eyebrow">Our community</div>
             <h2>{isMember ? "Members" : isSpin ? "Recent spins" : "Recent donors"}</h2>
@@ -468,7 +491,7 @@ export function ProjectorPage() {
           </div>
         </div>
         <footer>
-          <span className="projector-qr"><span>Scan to give</span><div><QRCodeSVG value={giveUrl} size={120} /></div></span>
+          {c.is_closed ? <CompletedStamp /> : <span className="projector-qr"><span>Scan to give</span><div><QRCodeSVG value={giveUrl} size={120} /></div></span>}
           <span dir="rtl" lang="he" style={{ fontSize: "2cqw" }}>תזכו למצוות</span>
           <NerBadge dark />
         </footer>

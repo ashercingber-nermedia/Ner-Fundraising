@@ -130,7 +130,8 @@ export function useCampaigns() {
     campaigns,
     listed,
     onOwnAddress: !!only,
-    defaultCampaign: listed.find((c) => c.is_default) || listed[0] || null,
+    // The main campaign; a completed campaign (goal reached, giving off) is never the one the Donate buttons go to
+    defaultCampaign: listed.find((c) => c.is_default && !c.is_closed) || listed.find((c) => !c.is_closed) || listed[0] || null,
     bySlug: (slug) => campaigns.find((c) => c.slug === String(slug || "").toLowerCase()) || null,
   };
 }
