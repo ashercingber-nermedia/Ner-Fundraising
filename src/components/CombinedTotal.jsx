@@ -27,7 +27,7 @@ export function useCombined(campaignId = null) {
 
 export default function CombinedTotal({ combined, className = "" }) {
   const { stages, ready, raised, goal, donors } = combined;
-  if (!ready) return <div className={`combined ${className}`} aria-busy="true" />;
+  if (!ready) return <div className={`combined ${className}`} aria-busy="true"><div className="combined-number">—</div></div>;
   const percent = Math.floor((raised / goal) * 100);
   const left = Math.max(goal - raised, 0);
   return (
@@ -63,7 +63,7 @@ export function StagePicker({ combined, campaignId, query = "" }) {
         {combined.open.map((s) => (
           <Link key={s.c.id} replace to={`/c/${s.c.slug}/donate${query}`} className={s.c.id === campaignId ? "on" : ""} aria-current={s.c.id === campaignId ? "true" : undefined}>
             <strong>{s.label}</strong>
-            <span>{money(Math.max(s.goal - s.raised, 0))} to go</span>
+            {combined.ready && <span>{money(Math.max(s.goal - s.raised, 0))} to go</span>}
           </Link>
         ))}
       </div>

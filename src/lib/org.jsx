@@ -145,18 +145,36 @@ export function useCampaigns() {
   };
 }
 
+// Reads one of the public campaign functions. Some phone filters hold back POST requests, so this asks
+// with a plain GET first and only then the usual way. An answer without a real total counts as a failure.
+async function readCampaign(fn, campaignId) {
+  const args = { p_campaign: campaignId };
+  let failure;
+  for (const options of [{ get: true }, {}]) {
+    const { data, error } = await supabase.rpc(fn, args, options);
+    if (!error && data === null) return { raised: 0, donors: 0, members_total: 0, members_paid: 0, donations: [] };
+    if (!error && Number.isFinite(data?.raised)) return data;
+    failure = error || new Error("The campaign total did not load");
+  }
+  throw failure;
+}
+
 // Live totals and public donor list for one campaign (never includes email, phone or address).
+// Until the full list arrives, a small totals-only request fills in the amount (partial: true, no donor list).
 export function useFeed(campaignId, refetchMs = 8000) {
-  return useQuery({
+  const full = useQuery({
     queryKey: ["feed", campaignId],
     enabled: !!campaignId,
     refetchInterval: refetchMs,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("campaign_feed", { p_campaign: campaignId });
-      if (error) throw error;
-      return data || { raised: 0, donors: 0, members_total: 0, members_paid: 0, donations: [] };
-    },
+    queryFn: () => readCampaign("campaign_feed", campaignId),
   });
+  const totals = useQuery({
+    queryKey: ["feed-totals", campaignId],
+    enabled: !!campaignId && !full.data,
+    refetchInterval: refetchMs,
+    queryFn: async () => ({ ...(await readCampaign("campaign_totals", campaignId)), donations: [], partial: true }),
+  });
+  return { ...full, data: full.data || totals.data };
 }
 
 export function Spinner() {

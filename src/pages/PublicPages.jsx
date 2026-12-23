@@ -131,7 +131,7 @@ export function DonatePage() {
                 <div className="eyebrow">{ft ? "Team" : typeTag[campaign.type]}</div>
                 <h2>{ft ? ft.name : combined?.title || campaign.name}</h2>
                 {combined && !ft ? <><CombinedTotal combined={combined} /></> : <>
-                <div className="impact-number" style={{ fontSize: 44 }}>{money(r)}</div>
+                <div className="impact-number" style={{ fontSize: 44 }}>{feed ? money(r) : "—"}</div>
                 <p className="muted">{g > 0 ? `raised of ${money(g)} goal` : "raised so far"}</p>
                 {g > 0 && <Progress raised={r} goal={g} />}
                 </>}
@@ -201,7 +201,7 @@ export function KioskPage() {
         {goal > 0 && (
           <div className="kiosk-panel" style={{ marginBottom: 16 }}>
             {combined ? <CombinedTotal combined={combined} /> : <>
-            <div className="goal-line"><strong>{money(raised)}</strong><small>of {money(goal)}</small></div>
+            <div className="goal-line"><strong>{feed ? money(raised) : "—"}</strong><small>of {money(goal)}</small></div>
             <Progress raised={raised} goal={goal} />
             </>}
           </div>

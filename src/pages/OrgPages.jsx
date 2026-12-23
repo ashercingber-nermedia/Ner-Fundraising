@@ -123,14 +123,14 @@ function CampaignCard({ c, i }) {
   const { data: feed } = useFeed(c.id, 30000);
   const raised = Number(feed?.raised || 0);
   const goal = Number(c.goal_amount || 0);
-  const count = c.type === "membership" ? `${feed?.members_paid || 0} members paid` : c.type === "spin_raffle" ? `${feed?.tickets_sold?.length || 0} of ${c.ticket_count || 0} tickets` : `${feed?.donors || 0} donation${feed?.donors === 1 ? "" : "s"}`;
+  const count = c.type === "membership" ? `${feed?.members_paid || 0} members paid` : c.type === "spin_raffle" ? `${feed?.tickets_sold?.length || 0} of ${c.ticket_count || 0} tickets` : !feed ? "" : `${feed.donors || 0} donation${feed.donors === 1 ? "" : "s"}`;
   return (
     <Link to={`/c/${c.slug}`} className="campaign-card">
       <div className="card-image"><img src={stockImage(c, i, org)} alt="" /><span>{typeTag[c.type]?.toUpperCase()}</span>{c.is_closed && <CompletedStamp small />}</div>
       <div className="card-body">
         <h3>{c.name}</h3>
         <p>{c.headline || c.description || ""}</p>
-        <div className="goal-line"><strong>{money(raised)}</strong>{goal > 0 && <small>of {money(goal)}</small>}</div>
+        <div className="goal-line"><strong>{feed ? money(raised) : "—"}</strong>{goal > 0 && <small>of {money(goal)}</small>}</div>
         {goal > 0 && <Progress raised={raised} goal={goal} />}
         <div className="card-end"><span>{count}</span><span>{c.is_closed ? "Completed" : <>View campaign <ArrowRight size={15} /></>}</span></div>
       </div>
@@ -169,7 +169,7 @@ export default function CampaignPage() {
   const tiers = (c.membership_tiers || []).filter((t) => t.is_active);
   const counts = isMember
     ? `${feed?.members_paid || 0}${feed?.members_total ? ` of ${feed.members_total}` : ""} members paid`
-    : isSpin ? `${sold.length} of ${total} tickets taken` : `${feed?.donors || 0} donation${feed?.donors === 1 ? "" : "s"}`;
+    : isSpin ? `${sold.length} of ${total} tickets taken` : !feed ? "" : `${feed.donors || 0} donation${feed.donors === 1 ? "" : "s"}`;
 
   return (
     <SiteLayout campaign={c}>
@@ -191,10 +191,10 @@ export default function CampaignPage() {
               </>}
               {closed && <CompletedStamp />}
               {combined ? <><CombinedTotal combined={combined} className="on-dark" />{combined.open.length > 0 && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : <>
-              <div className="impact-number">{money(raised)}</div>
+              <div className="impact-number">{feed ? money(raised) : "—"}</div>
               <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
               {goal > 0 && <Progress raised={raised} goal={goal} />}
-              <div className="goal-line">{goal > 0 && <span>{Math.round((raised / goal) * 100)}% funded</span>}<span>{counts}</span></div>
+              <div className="goal-line">{goal > 0 && <span>{feed ? `${Math.round((raised / goal) * 100)}% funded` : ""}</span>}<span>{counts}</span></div>
               </>}
               {c.tag_labels?.length > 0 && <div className="raffle-facts" style={{ gridTemplateColumns: `repeat(${Math.min(c.tag_labels.length, 4)},minmax(0,1fr))` }}>{c.tag_labels.map((t) => <div key={t} style={{ background: "#ffffff14", borderColor: "#ffffff33", color: "#fff" }}><small style={{ color: "#f3e8d2", fontSize: 12, fontWeight: 700 }}>{t}</small></div>)}</div>}
             </section>
@@ -208,7 +208,7 @@ export default function CampaignPage() {
                     <strong>{shown(c, d)}</strong>
                   </div>
                 ))}
-                {donations.length === 0 && <p className="muted">Be the first to give.</p>}
+                {feed && !feed.partial && donations.length === 0 && <p className="muted">Be the first to give.</p>}
               </div>
               {donations.length > 6 && <Link to={`/c/${c.slug}/all`} className="see-all">See all {donations.length}</Link>}
             </section>
@@ -318,10 +318,10 @@ export default function CampaignPage() {
             </>}
             {closed && <CompletedStamp />}
             {combined ? <><CombinedTotal combined={combined} className="on-dark" />{combined.open.length > 0 && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : <>
-            <div className="impact-number">{money(raised)}</div>
+            <div className="impact-number">{feed ? money(raised) : "—"}</div>
             <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
             {goal > 0 && <Progress raised={raised} goal={goal} />}
-            <div className="goal-line">{goal > 0 && <span>{Math.round((raised / goal) * 100)}% funded</span>}<span>{counts}</span></div>
+            <div className="goal-line">{goal > 0 && <span>{feed ? `${Math.round((raised / goal) * 100)}% funded` : ""}</span>}<span>{counts}</span></div>
             </>}
             {c.tag_labels?.length > 0 && <div className="raffle-facts" style={{ gridTemplateColumns: `repeat(${Math.min(c.tag_labels.length, 4)},minmax(0,1fr))` }}>{c.tag_labels.map((t) => <div key={t} style={{ background: "#ffffff14", borderColor: "#ffffff33", color: "#fff" }}><small style={{ color: "#f3e8d2", fontSize: 12, fontWeight: 700 }}>{t}</small></div>)}</div>}
           </section>
@@ -399,7 +399,7 @@ export default function CampaignPage() {
                   <strong>{shown(c, d)}</strong>
                 </div>
               ))}
-              {donations.length === 0 && <p className="muted">Be the first to give.</p>}
+              {feed && !feed.partial && donations.length === 0 && <p className="muted">Be the first to give.</p>}
             </div>
             {donations.length > 6 && <Link to={`/c/${c.slug}/all`} className="see-all">See all {donations.length}</Link>}
           </section>
@@ -445,7 +445,7 @@ export function ProjectorPage() {
   const combined = useCombined(c?.id || "none");
 
   useEffect(() => {
-    if (!feed) return;
+    if (!feed || feed.partial) return;
     const ids = new Set(feed.donations.map((d) => d.id));
     if (seen.current && feed.donations.some((d) => !seen.current.has(d.id))) confetti({ particleCount: 180, spread: 100, origin: { y: 0.55 } });
     seen.current = ids;
@@ -483,12 +483,12 @@ export function ProjectorPage() {
             ) : (
               <>
                 {combined ? <CombinedTotal combined={combined} className="on-dark projector" /> : <>
-                <h1>{money(raised)}</h1>
+                <h1>{feed ? money(raised) : "—"}</h1>
                 <p>{goal > 0 ? `raised toward ${money(goal)}` : "raised so far"}</p>
                 {goal > 0 && <Progress raised={raised} goal={goal} />}
                 <strong>
-                  {goal > 0 ? `${Math.round((raised / goal) * 100)}% funded · ` : ""}
-                  {isMember ? `${feed?.members_paid || 0}${feed?.members_total ? ` of ${feed.members_total}` : ""} members paid` : isSpin ? `${sold.length} of ${total} tickets taken` : `${feed?.donors || 0} donation${feed?.donors === 1 ? "" : "s"}`}
+                  {feed && goal > 0 ? `${Math.round((raised / goal) * 100)}% funded · ` : ""}
+                  {isMember ? `${feed?.members_paid || 0}${feed?.members_total ? ` of ${feed.members_total}` : ""} members paid` : isSpin ? `${sold.length} of ${total} tickets taken` : !feed ? "" : `${feed.donors || 0} donation${feed.donors === 1 ? "" : "s"}`}
                 </strong>
                 </>}
                 {!isSpin && (feed?.teams || []).length > 0 && (
