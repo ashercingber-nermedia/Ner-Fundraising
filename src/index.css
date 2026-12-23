@@ -179,3 +179,44 @@ button:focus-visible {
 .closed-panel{text-align:center;display:flex;flex-direction:column;align-items:center}
 .closed-panel .completed-stamp{align-self:center;font-size:30px;margin:8px 0 18px}
 .projector-stage footer .completed-stamp{margin:0;font-size:2.2cqw}
+/* Two campaigns shown as one: finished stage + the stage being raised now (CombinedTotal.jsx) */
+.combined{--fill:var(--ink);--done:#2f6b4f;--track:color-mix(in srgb,var(--ink) 12%,white);font-size:15px;min-height:12em}
+.combined-number{font-size:clamp(38px,5.2vw,64px);font-weight:700;line-height:1.1;letter-spacing:-.04em}
+.combined-goal{margin:.25em 0 1.1em}
+.combined-bar{display:flex;gap:3px;height:2.3em}
+.combined-bar>div{position:relative;flex-basis:0;min-width:0;background:var(--track);overflow:hidden}
+.combined-bar>div:first-child{border-radius:6px 0 0 6px}
+.combined-bar>div:last-child{border-radius:0 6px 6px 0}
+.combined-bar i{position:absolute;inset:0 auto 0 0;background:var(--fill);transition:width .5s}
+.combined-bar .done i{background:var(--done)}
+.combined-bar span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:.35em;color:#fff;font-weight:700;font-size:.95em}
+.combined-bar svg{width:1.2em;height:1.2em;stroke-width:3}
+.combined-stages{display:flex;gap:12px;margin-top:.6em;line-height:1.35}
+.combined-stages>div{flex-basis:0;min-width:8.8em}
+.combined-stages b,.combined-stages span{display:block}
+.combined-foot{display:flex;justify-content:space-between;gap:12px;margin-top:1em;padding-top:.8em;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.combined.on-dark{--fill:#e3bf7a;--done:#3f8f6a;--track:#ffffff30}
+.combined-home{max-width:860px;margin-inline:auto;text-align:left}
+.combined-home h2{margin-bottom:.5em}
+.combined-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:22px}
+.combined-actions a:not(.ner-btn){text-decoration:underline;text-underline-offset:3px}
+.combined.projector{font-size:1.75cqw}
+.projector .combined-number{font-size:8.6cqw}
+.projector .combined-bar{height:3.4cqw}
+.projector-main .combined strong{font-size:inherit}
+.impact-panel>.combined{margin-top:18px}
+.combined-stages span{white-space:nowrap}
+.combined.projector{font-size:1.5cqw}
+.projector .combined-number{font-size:7cqw}
+.projector .combined-goal{margin:.1em 0 .6em}
+.projector .combined-bar{height:2.8cqw}
+.projector .combined-stages{margin-top:.4em}
+.projector .combined-foot{margin-top:.5em;padding-top:.4em}
+.projector .combined-stages>div:last-child,.combined-stages>div:last-child{min-width:max-content}
+.stage-picker{margin-bottom:26px}
+.stage-picker h2{margin-bottom:12px}
+.stage-picker>div{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ner .stage-picker a{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius-ner);background:var(--paper);color:var(--ink)}
+.stage-picker strong,.stage-picker span{display:block}
+.stage-picker strong{font-size:18px}
+.ner .stage-picker a.on{background:var(--ink);border-color:var(--ink);color:#fff}

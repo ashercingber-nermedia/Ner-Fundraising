@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import DonateFlow from "@/components/DonateFlow";
 import NerBadge from "@/components/NerBadge";
+import CombinedTotal, { StagePicker, useCombined } from "@/components/CombinedTotal";
 import SiteLayout, { Progress, Subhead, typeTag } from "@/components/SiteLayout";
 import { paymentsReady } from "@/pages/admin/Setup";
 import { useOrg, useCampaigns, useFeed, Spinner } from "@/lib/org";
@@ -85,6 +86,7 @@ export function DonatePage() {
     queryKey: ["team-ref", org.id, teamRef], enabled: !!teamRef,
     queryFn: () => findTeam(org.id, teamRef),
   });
+  const combined = useCombined(campaign?.id || "none");
   if (isLoading || (teamRef && teamLoading)) return <Spinner />;
   if (!campaign || !campaign.is_active) return <SiteLayout><div className="wrap center-page"><div className="panel"><h2>This campaign is not available</h2><Link to="/" className="ner-btn">Back to home</Link></div></div></SiteLayout>;
   if (campaign.is_closed) return <SiteLayout><div className="wrap center-page"><div className="panel closed-panel"><div className="completed-stamp" role="img" aria-label="Campaign completed">Completed</div><h2>Goal reached. Thank you!</h2><p className="muted">{campaign.name} is complete and is no longer taking donations.</p><Link to="/" className="ner-btn gold">Back to home</Link></div></div></SiteLayout>;
@@ -95,7 +97,7 @@ export function DonatePage() {
   return (
     <SiteLayout nav={false} campaign={campaign}>
       <div className="wrap screen">
-        <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> Back to {campaign.name}</Link>
+        <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> Back to {combined?.title || campaign.name}</Link>
         {campaign.type === "regular"
           ? (
             (org.theme?.hero_title || org.theme?.story_pages) && org.about_text ? (
@@ -118,7 +120,7 @@ export function DonatePage() {
                 <h2>Online donations open soon</h2>
                 <p className="muted">{org.name} is finishing setting up its donation page. Please check back shortly.</p>
               </div>
-            ) : <DonateFlow org={org} campaign={campaign} mode="web" resumeSpinId={params.get("spin")} prefill={{ amount: amount > 0 ? amount : null, monthly: params.get("monthly") === "1", tierId: params.get("tier"), sponsorship: params.get("sponsor"), team: team && (!team.campaign_id || team.campaign_id === campaign.id) ? team : null }} />}
+            ) : <>{combined && !teamRef && <StagePicker combined={combined} campaignId={campaign.id} query={window.location.search} />}<DonateFlow org={org} campaign={campaign} mode="web" resumeSpinId={params.get("spin")} prefill={{ amount: amount > 0 ? amount : null, monthly: params.get("monthly") === "1", tierId: params.get("tier"), sponsorship: params.get("sponsor"), team: team && (!team.campaign_id || team.campaign_id === campaign.id) ? team : null }} /></>}
           </section>
           <aside className="panel checkout-summary">
             {(() => {
@@ -127,10 +129,12 @@ export function DonatePage() {
               const r = ft ? Number(ft.raised || 0) : raised, g = ft ? Number(ft.goal || 0) : goal;
               return <>
                 <div className="eyebrow">{ft ? "Team" : typeTag[campaign.type]}</div>
-                <h2>{ft ? ft.name : campaign.name}</h2>
+                <h2>{ft ? ft.name : combined?.title || campaign.name}</h2>
+                {combined && !ft ? <><CombinedTotal combined={combined} /></> : <>
                 <div className="impact-number" style={{ fontSize: 44 }}>{money(r)}</div>
                 <p className="muted">{g > 0 ? `raised of ${money(g)} goal` : "raised so far"}</p>
                 {g > 0 && <Progress raised={r} goal={g} />}
+                </>}
               </>;
             })()}
             {teamRef && !team && <p className="note warn">That team is no longer part of this campaign. Your gift goes to {campaign.name}.</p>}
@@ -154,6 +158,7 @@ export function KioskPage() {
   const [reader, setReader] = useState(null);
   const [slug, setSlug] = useState(params.get("c") || null);
   const { data: feed } = useFeed((campaigns.find((c) => c.slug === slug) || defaultCampaign)?.id, 10000);
+  const combined = useCombined((campaigns.find((c) => c.slug === slug) || defaultCampaign)?.id || "none");
 
   useEffect(() => {
     if (!org || !authChecked) return;
@@ -195,8 +200,10 @@ export function KioskPage() {
         <Subhead label={`Welcome to ${org.name}`} title={campaign.name}>{welcome === "Give" ? "Give in person. Tap your card on the reader." : welcome === "Membership" ? "Find your name or join, then tap your card." : "Authorize your card, then press the big red button."}</Subhead>
         {goal > 0 && (
           <div className="kiosk-panel" style={{ marginBottom: 16 }}>
+            {combined ? <CombinedTotal combined={combined} /> : <>
             <div className="goal-line"><strong>{money(raised)}</strong><small>of {money(goal)}</small></div>
             <Progress raised={raised} goal={goal} />
+            </>}
           </div>
         )}
         <section className="panel kiosk-panel">
@@ -213,15 +220,16 @@ export function AllDonationsPage() {
   const { bySlug, defaultCampaign, isLoading } = useCampaigns();
   const campaign = slug ? bySlug(slug) : defaultCampaign;
   const { data: feed } = useFeed(campaign?.id, 15000);
+  const combined = useCombined(campaign?.id || "none");
   if (isLoading) return <Spinner />;
   if (!campaign) return <Navigate to="/" replace />;
-  const list = [...(feed?.donations || [])].sort((a, b) => b.amount - a.amount);
+  const list = [...(combined?.donations || feed?.donations || [])].sort((a, b) => b.amount - a.amount);
   const c = campaign;
   return (
     <SiteLayout campaign={campaign}>
       <div className="wrap screen">
         <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> Back</Link>
-        <Subhead label="Our community" title={campaign.name} />
+        <Subhead label="Our community" title={combined?.title || campaign.name} />
         <section className="panel">
           <div className="member-list" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", columnGap: 24 }}>
             {list.map((d) => (

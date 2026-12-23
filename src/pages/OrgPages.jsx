@@ -6,6 +6,7 @@ import confetti from "canvas-confetti";
 import { QRCodeSVG } from "qrcode.react";
 import { ArrowLeft, ArrowRight, HandHeart, Link2, Maximize, Minimize, Receipt, ShieldCheck, Trophy } from "lucide-react";
 import SiteLayout, { OrgMark, Progress, shortAddress, stockImage, typeTag } from "@/components/SiteLayout";
+import CombinedTotal, { useCombined } from "@/components/CombinedTotal";
 import NerBadge from "@/components/NerBadge";
 import { useCampaigns, useFeed, useOrg, Spinner } from "@/lib/org";
 import { money } from "@/lib/supabase";
@@ -43,12 +44,14 @@ export function OrgHome() {
   const { org } = useOrg();
   const { listed, defaultCampaign, isLoading } = useCampaigns();
   const { hash } = useLocation();
+  const combined = useCombined();
   // The list appears after the page loads, so the browser can't jump to /#campaigns by itself
   useEffect(() => {
     if (!isLoading && hash === "#campaigns") document.getElementById("campaigns")?.scrollIntoView();
   }, [isLoading, hash]);
   if (isLoading) return <Spinner />;
   const active = [...listed].sort((a, b) => (a.is_closed ? 1 : 0) - (b.is_closed ? 1 : 0) || (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0));
+  const cards = combined ? active.filter((c) => !combined.stages.some((x) => x.c.id === c.id)) : active;
   const hero = org.theme?.hero_image || "/stock/sanctuary.jpg";
   const city = shortAddress(org.address);
   const words = org.name.trim().split(/\s+/);
@@ -78,7 +81,7 @@ export function OrgHome() {
             )}
             <div className="hero-actions">
               {defaultCampaign && <Link to={`/c/${defaultCampaign.slug}/donate`} className="ner-btn gold">{actionLabel(defaultCampaign)} <ArrowRight size={17} /></Link>}
-              {active.length > 1 && <a href="#campaigns" className="ner-btn ghost">All campaigns</a>}
+              {(combined ? cards.length > 0 : active.length > 1) && <a href="#campaigns" className="ner-btn ghost">All campaigns</a>}
             </div>
           </div>
         </div>
@@ -95,9 +98,19 @@ export function OrgHome() {
           <div><div className="eyebrow">Ways to give</div><h2>{active.length === 1 ? "Our Campaign" : "Active Campaigns"}</h2></div>
           <p>Choose a cause close to your heart.</p>
         </div>
-        {active.length === 0 ? <p className="muted">No campaigns are open right now.</p> : (
-          <div className={`campaign-grid count-${Math.min(active.length, 3)}`}>
-            {active.map((c, i) => <CampaignCard key={c.id} c={c} i={i} />)}
+        {combined && (
+          <div className="panel combined-home" style={{ marginBottom: cards.length ? 24 : 0 }}>
+            <h2>{combined.title || org.name}</h2>
+            <CombinedTotal combined={combined} />
+            <div className="combined-actions">
+              {combined.open.length > 0 && <Link to={`/c/${combined.page.slug}/donate`} className="ner-btn gold">Donate now <ArrowRight size={17} /></Link>}
+              <Link to={`/c/${combined.page.slug}`}>See teams and donors</Link>
+            </div>
+          </div>
+        )}
+        {active.length === 0 ? <p className="muted">No campaigns are open right now.</p> : cards.length > 0 && (
+          <div className={`campaign-grid count-${Math.min(cards.length, 3)}`}>
+            {cards.map((c, i) => <CampaignCard key={c.id} c={c} i={i} />)}
           </div>
         )}
       </section>
@@ -130,7 +143,9 @@ export default function CampaignPage() {
   const { slug } = useParams();
   const { org } = useOrg();
   const { listed, onOwnAddress, bySlug, defaultCampaign, isLoading } = useCampaigns();
-  const campaign = slug ? bySlug(slug) : defaultCampaign;
+  const asked = slug ? bySlug(slug) : defaultCampaign;
+  const combined = useCombined(asked?.id || "none");
+  const campaign = combined?.page || asked; // joined campaigns share one page
   const { data: feed } = useFeed(campaign?.id, 8000);
   const closed = !!campaign?.is_closed;
   const [amount, setAmount] = useState(null);
@@ -142,10 +157,10 @@ export default function CampaignPage() {
   const c = campaign;
   const raised = Number(feed?.raised || 0);
   const goal = Number(c.goal_amount || 0);
-  const donations = feed?.donations || [];
+  const donations = combined?.donations || feed?.donations || [];
   const donateUrl = `/c/${c.slug}/donate`;
   const pageUrl = onOwnAddress ? window.location.origin : `${window.location.origin}/c/${c.slug}`;
-  const many = !c.is_unlisted && listed.length > 1;
+  const many = !c.is_unlisted && !combined && listed.length > 1;
   const isSpin = c.type === "spin_raffle", isMember = c.type === "membership";
   const sold = feed?.tickets_sold || [];
   const total = Number(c.ticket_count) || feed?.tickets_total || 0;
@@ -169,16 +184,18 @@ export default function CampaignPage() {
             <div className="detail-col">
             <section className="panel impact-panel">
               <div className="eyebrow">{typeTag[c.type]}</div>
-              {org?.theme?.story_pages && !org?.theme?.hero_title ? <h1 className="sr-only">{c.name}</h1> : <h1>{org?.theme?.hero_title || c.name}</h1>}
+              {org?.theme?.story_pages && !org?.theme?.hero_title ? <h1 className="sr-only">{c.name}</h1> : <h1>{org?.theme?.hero_title || combined?.title || c.name}</h1>}
               {(org?.theme?.hero_title || org?.theme?.story_pages) && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
                 {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
                 {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
               </>}
               {closed && <CompletedStamp />}
+              {combined ? <CombinedTotal combined={combined} className="on-dark" /> : <>
               <div className="impact-number">{money(raised)}</div>
               <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
               {goal > 0 && <Progress raised={raised} goal={goal} />}
               <div className="goal-line">{goal > 0 && <span>{Math.round((raised / goal) * 100)}% funded</span>}<span>{counts}</span></div>
+              </>}
               {c.tag_labels?.length > 0 && <div className="raffle-facts" style={{ gridTemplateColumns: `repeat(${Math.min(c.tag_labels.length, 4)},minmax(0,1fr))` }}>{c.tag_labels.map((t) => <div key={t} style={{ background: "#ffffff14", borderColor: "#ffffff33", color: "#fff" }}><small style={{ color: "#f3e8d2", fontSize: 12, fontWeight: 700 }}>{t}</small></div>)}</div>}
             </section>
             <section className="panel">
@@ -294,16 +311,18 @@ export default function CampaignPage() {
           <div className="screen-grid campaign-detail">
           <section className="panel impact-panel">
             <div className="eyebrow">{typeTag[c.type]}</div>
-            {org?.theme?.story_pages && !org?.theme?.hero_title ? <h1 className="sr-only">{c.name}</h1> : <h1>{org?.theme?.hero_title || c.name}</h1>}
+            {org?.theme?.story_pages && !org?.theme?.hero_title ? <h1 className="sr-only">{c.name}</h1> : <h1>{org?.theme?.hero_title || combined?.title || c.name}</h1>}
             {(org?.theme?.hero_title || org?.theme?.story_pages) && org?.about_text ? <Story text={org.about_text} id="campaign-story" className="on-dark" /> : <>
               {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
               {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
             </>}
             {closed && <CompletedStamp />}
+            {combined ? <CombinedTotal combined={combined} className="on-dark" /> : <>
             <div className="impact-number">{money(raised)}</div>
             <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
             {goal > 0 && <Progress raised={raised} goal={goal} />}
             <div className="goal-line">{goal > 0 && <span>{Math.round((raised / goal) * 100)}% funded</span>}<span>{counts}</span></div>
+            </>}
             {c.tag_labels?.length > 0 && <div className="raffle-facts" style={{ gridTemplateColumns: `repeat(${Math.min(c.tag_labels.length, 4)},minmax(0,1fr))` }}>{c.tag_labels.map((t) => <div key={t} style={{ background: "#ffffff14", borderColor: "#ffffff33", color: "#fff" }}><small style={{ color: "#f3e8d2", fontSize: 12, fontWeight: 700 }}>{t}</small></div>)}</div>}
           </section>
           {closed ? <ClosedPanel c={c} defaultCampaign={defaultCampaign} /> : (
@@ -423,6 +442,7 @@ export function ProjectorPage() {
   const seen = useRef(null);
   const box = useRef(null);
   const [full, setFull] = useState(false);
+  const combined = useCombined(c?.id || "none");
 
   useEffect(() => {
     if (!feed) return;
@@ -440,7 +460,7 @@ export function ProjectorPage() {
   if (!c) return <NotAvailable />;
   const raised = Number(feed?.raised || 0);
   const goal = Number(c.goal_amount || 0);
-  const donations = feed?.donations || [];
+  const donations = combined?.donations || feed?.donations || [];
   const isSpin = c.type === "spin_raffle", isMember = c.type === "membership";
   const sold = feed?.tickets_sold || [];
   const total = Number(c.ticket_count) || feed?.tickets_total || 0;
@@ -457,11 +477,12 @@ export function ProjectorPage() {
         </header>
         <div className="projector-body">
           <div className={`projector-main ${isSpin && !c.raffle_winner && total > 0 && total <= 500 ? "with-board" : ""}`}>
-            <div className="eyebrow">{c.name}</div>
+            <div className="eyebrow">{combined?.title || c.name}</div>
             {isSpin && c.raffle_winner ? (
               <><p>Raffle winner</p><div className="projector-winner">{c.raffle_winner.display_name}</div></>
             ) : (
               <>
+                {combined ? <CombinedTotal combined={combined} className="on-dark projector" /> : <>
                 <h1>{money(raised)}</h1>
                 <p>{goal > 0 ? `raised toward ${money(goal)}` : "raised so far"}</p>
                 {goal > 0 && <Progress raised={raised} goal={goal} />}
@@ -469,6 +490,7 @@ export function ProjectorPage() {
                   {goal > 0 ? `${Math.round((raised / goal) * 100)}% funded · ` : ""}
                   {isMember ? `${feed?.members_paid || 0}${feed?.members_total ? ` of ${feed.members_total}` : ""} members paid` : isSpin ? `${sold.length} of ${total} tickets taken` : `${feed?.donors || 0} donation${feed?.donors === 1 ? "" : "s"}`}
                 </strong>
+                </>}
                 {!isSpin && (feed?.teams || []).length > 0 && (
                   <div className="projector-teams">
                     {feed.teams.slice(0, 4).map((t) => (
