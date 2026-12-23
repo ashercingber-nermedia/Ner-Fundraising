@@ -136,6 +136,7 @@ export function useCampaigns() {
   const listed = campaigns.filter((c) => c.is_active && (only || !c.is_unlisted)); // what the public main page offers
   return {
     ...q,
+    everyone: q.data || [],
     campaigns,
     listed,
     onOwnAddress: !!only,

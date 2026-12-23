@@ -222,3 +222,18 @@ button:focus-visible {
 .ner .stage-picker a.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .ner .impact-panel a.ner-btn.combined-donate{margin-top:20px;width:100%;background:#fff;border-color:#fff;color:var(--ink)!important}
 .impact-panel h1+.story-wrap{margin-top:12px}
+/* One part of the whole effort (WholeCampaign.jsx) */
+.whole .part-0{--fill:#e3bf7a}.whole .part-1{--fill:#c98f4a}.whole .part-2{--fill:#8db9e2}
+.whole-parts{display:grid;margin-top:14px}
+.ner .whole-parts button{display:grid;grid-template-columns:14px 1fr auto auto;align-items:center;gap:12px;padding:11px 0;text-align:left;color:inherit;background:none;border:0;border-bottom:1px solid #ffffff26;min-height:56px;cursor:pointer}
+.whole-parts i{width:14px;height:14px;border-radius:4px;background:var(--fill)}
+.whole-parts b,.whole-parts small{display:block}
+.whole-parts b{font-size:16px}
+.whole-parts small{font-size:14px;opacity:.85}
+.whole-parts strong{font-size:18px}
+.whole-parts em{display:inline-flex;align-items:center;gap:2px;font-style:normal;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.whole .combined-foot{border-top:0;margin-top:0}
+.whole-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ner .whole-tabs button{padding:9px 14px;min-height:42px;border:1px solid var(--line);border-radius:var(--radius-ner);background:var(--paper);color:var(--ink);font-weight:600;font-size:14px;cursor:pointer}
+.ner .whole-tabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.whole-donors{scroll-margin-top:16px}

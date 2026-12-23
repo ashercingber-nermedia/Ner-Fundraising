@@ -7,6 +7,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { ArrowLeft, ArrowRight, HandHeart, Link2, Maximize, Minimize, Receipt, ShieldCheck, Trophy } from "lucide-react";
 import SiteLayout, { OrgMark, Progress, shortAddress, stockImage, typeTag } from "@/components/SiteLayout";
 import CombinedTotal, { useCombined } from "@/components/CombinedTotal";
+import { WholeDonors, WholeTotal, useWhole } from "@/components/WholeCampaign";
 import NerBadge from "@/components/NerBadge";
 import { useCampaigns, useFeed, useOrg, Spinner } from "@/lib/org";
 import { money } from "@/lib/supabase";
@@ -146,6 +147,9 @@ export default function CampaignPage() {
   const asked = slug ? bySlug(slug) : defaultCampaign;
   const combined = useCombined(asked?.id || "none");
   const campaign = combined?.page || asked; // joined campaigns share one page
+  const whole = useWhole(campaign?.id);
+  const [part, setPart] = useState(null);
+  const showPart = (id) => { setPart(id); setTimeout(() => document.getElementById("donors")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
   const { data: feed } = useFeed(campaign?.id, 8000);
   const closed = !!campaign?.is_closed;
   const [amount, setAmount] = useState(null);
@@ -317,7 +321,7 @@ export default function CampaignPage() {
               {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
             </>}
             {closed && <CompletedStamp />}
-            {combined ? <><CombinedTotal combined={combined} className="on-dark" />{combined.open.length > 0 && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : <>
+            {whole ? <><WholeTotal whole={whole} picked={part} onPick={showPart} />{!closed && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : combined ? <><CombinedTotal combined={combined} className="on-dark" />{combined.open.length > 0 && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : <>
             <div className="impact-number">{feed ? money(raised) : "—"}</div>
             <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
             {goal > 0 && <Progress raised={raised} goal={goal} />}
@@ -389,6 +393,7 @@ export default function CampaignPage() {
             )}
           </section>
           )}
+          {whole ? <WholeDonors whole={whole} picked={part} onPick={setPart} /> : (
           <section className="panel">
             <div className="eyebrow">Our community</div>
             <h2>{isMember ? "Members" : isSpin ? "Recent spins" : "Recent donors"}</h2>
@@ -403,6 +408,7 @@ export default function CampaignPage() {
             </div>
             {donations.length > 6 && <Link to={`/c/${c.slug}/all`} className="see-all">See all {donations.length}</Link>}
           </section>
+          )}
           <section className="panel share-panel">
             <div className="eyebrow">Spread the word</div>
             <h2>Share this campaign</h2>
