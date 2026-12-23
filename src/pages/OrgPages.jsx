@@ -148,8 +148,6 @@ export default function CampaignPage() {
   const combined = useCombined(asked?.id || "none");
   const campaign = combined?.page || asked; // joined campaigns share one page
   const whole = useWhole(campaign?.id);
-  const [part, setPart] = useState(null);
-  const showPart = (id) => { setPart(id); setTimeout(() => document.getElementById("donors")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
   const { data: feed } = useFeed(campaign?.id, 8000);
   const closed = !!campaign?.is_closed;
   const [amount, setAmount] = useState(null);
@@ -321,7 +319,7 @@ export default function CampaignPage() {
               {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
             </>}
             {closed && <CompletedStamp />}
-            {whole ? <><WholeTotal whole={whole} picked={part} onPick={showPart} />{!closed && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : combined ? <><CombinedTotal combined={combined} className="on-dark" />{combined.open.length > 0 && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : <>
+            {whole ? <><WholeTotal whole={whole} />{!closed && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : combined ? <><CombinedTotal combined={combined} className="on-dark" />{combined.open.length > 0 && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : <>
             <div className="impact-number">{feed ? money(raised) : "—"}</div>
             <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
             {goal > 0 && <Progress raised={raised} goal={goal} />}
@@ -393,7 +391,7 @@ export default function CampaignPage() {
             )}
           </section>
           )}
-          {whole ? <WholeDonors whole={whole} picked={part} onPick={setPart} /> : (
+          {whole ? <WholeDonors whole={whole} /> : (
           <section className="panel">
             <div className="eyebrow">Our community</div>
             <h2>{isMember ? "Members" : isSpin ? "Recent spins" : "Recent donors"}</h2>

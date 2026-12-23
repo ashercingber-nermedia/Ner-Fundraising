@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ChevronRight } from "lucide-react";
+import { Check } from "lucide-react";
 import { useCampaigns, useFeed, useOrg } from "@/lib/org";
 import { money } from "@/lib/supabase";
 
@@ -18,13 +18,13 @@ export function useWhole(campaignId) {
     id: s.campaign, label: s.label, goal: Number(s.goal), mine: s.campaign === campaignId,
     closed: !!everyone.find((c) => c.id === s.campaign)?.is_closed,
     raised: Number(feeds[i].data?.raised || 0), donors: Number(feeds[i].data?.donors || 0),
-    donations: (feeds[i].data?.donations || []).map((d) => ({ ...d, part: s.label })),
+    donations: feeds[i].data?.donations || [],
   }));
   const sum = (k) => stages.reduce((n, s) => n + s[k], 0);
   return { stages, ready: stages.every((_, i) => feeds[i].data), raised: sum("raised"), goal: sum("goal"), donors: sum("donors") };
 }
 
-export function WholeTotal({ whole, picked, onPick }) {
+export function WholeTotal({ whole }) {
   const { stages, ready, raised, goal, donors } = whole;
   if (!ready) return <div className="combined on-dark whole"><div className="combined-number">—</div></div>;
   const mine = stages.find((s) => s.mine);
@@ -37,12 +37,11 @@ export function WholeTotal({ whole, picked, onPick }) {
       </div>
       <div className="whole-parts">
         {stages.map((s, i) => (
-          <button type="button" key={s.id} className={`part-${i}`} aria-pressed={picked === s.id} onClick={() => onPick(s.id)}>
+          <div key={s.id} className={`part-${i}`}>
             <i aria-hidden="true" />
             <span><b>{s.label}</b><small>{money(s.raised)} of {money(s.goal)}</small></span>
             <strong>{s.closed ? <Check size={18} aria-label="Completed" /> : `${Math.floor((s.raised / s.goal) * 100)}%`}</strong>
-            <em>See donors <ChevronRight size={14} aria-hidden="true" /></em>
-          </button>
+          </div>
         ))}
       </div>
       <div className="combined-foot"><span>{mine.label}: {money(Math.max(mine.goal - mine.raised, 0))} to go</span><span>{donors} donations</span></div>
@@ -50,27 +49,18 @@ export function WholeTotal({ whole, picked, onPick }) {
   );
 }
 
-// Everyone who gave, biggest gifts first, with a tab for each part
-export function WholeDonors({ whole, picked, onPick }) {
+// Everyone who gave to any part, in one list, biggest gifts first
+export function WholeDonors({ whole }) {
   const [more, setMore] = useState(10);
-  const part = whole.stages.find((s) => s.id === picked);
-  const list = (part ? part.donations : whole.stages.flatMap((s) => s.donations)).slice().sort((a, b) => b.amount - a.amount);
-  const choose = (id) => { onPick(id); setMore(10); };
+  const list = whole.stages.flatMap((s) => s.donations).sort((a, b) => b.amount - a.amount);
   return (
-    <section className="panel whole-donors" id="donors">
-      <div className="eyebrow">Biggest gifts first</div>
+    <section className="panel">
+      <div className="eyebrow">Our community</div>
       <h2>See who gave</h2>
-      <div className="whole-tabs">
-        {[{ id: null, label: "Everyone" }, ...whole.stages].map((s) => <button type="button" key={s.id || "all"} aria-pressed={picked === s.id} onClick={() => choose(s.id)}>{s.label}</button>)}
-      </div>
       <div className="member-list">
         {list.slice(0, more).map((d) => (
-          <div className="member-row donor-row" key={d.id}>
-            <span>{d.display_name}{!part && <small>{d.part}</small>}</span>
-            <strong>{money(d.amount)}</strong>
-          </div>
+          <div className="member-row donor-row" key={d.id}><span>{d.display_name}</span><strong>{money(d.amount)}</strong></div>
         ))}
-        {whole.ready && list.length === 0 && <p className="muted">Be the first to give.</p>}
       </div>
       {list.length > more && <button type="button" className="see-all" onClick={() => setMore((n) => (n < 50 ? 50 : list.length))}>Show more ({list.length - more})</button>}
     </section>
