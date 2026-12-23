@@ -9,23 +9,26 @@ export function OrgMark({ org }) {
   return <span className="org-mark"><Flame size={22} /></span>;
 }
 
-export default function SiteLayout({ children, nav = true, className = "" }) {
+export default function SiteLayout({ children, nav = true, className = "", campaign = null }) {
   const { org } = useOrg();
-  const { campaigns } = useCampaigns();
-  const active = campaigns.filter((c) => c.is_active);
-  const main = active.find((c) => c.is_default) || active[0];
+  const { listed, defaultCampaign, onOwnAddress } = useCampaigns();
+  // An unlisted campaign stands alone: its pages never link to the main page or another campaign
+  const alone = !onOwnAddress && campaign?.is_unlisted ? campaign : null;
+  const active = alone ? [alone] : listed;
+  const main = alone || defaultCampaign;
+  const home = alone ? `/c/${alone.slug}` : "/";
   const city = shortAddress(org.address);
   return (
     <div className={`ner ${className}`}>
       <header className="org-bar">
         <div className="wrap org-inner">
-          <Link to="/" className="org-brand">
+          <Link to={home} className="org-brand">
             <OrgMark org={org} />
             <span><strong>{org.name}</strong>{city && <small>{city}</small>}</span>
           </Link>
           {nav && (
             <nav aria-label="Organization" className="org-nav">
-              <NavLink to="/" end>Home</NavLink>
+              {!alone && !onOwnAddress && <NavLink to="/" end>Home</NavLink>}
               {active.length > 1 && <a href="/#campaigns">Campaigns</a>}
               {main && <Link to={`/c/${main.slug}/donate`} className="ner-btn gold">{main.type === "membership" ? "Join" : main.type === "spin_raffle" ? "Spin to give" : "Donate"}</Link>}
             </nav>

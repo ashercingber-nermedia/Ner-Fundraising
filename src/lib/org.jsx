@@ -23,6 +23,10 @@ export function isPlatformHost(host = window.location.hostname) {
   return host === `give.${PLATFORM_DOMAIN}` || host.endsWith(".workers.dev") || host === "localhost" || host === "127.0.0.1";
 }
 
+// An address that belongs to one campaign only (organizations.campaign_hosts), e.g. kerenzichronatarachicago.nermediagroup.com
+export const hostCampaignId = (org, host = window.location.hostname.toLowerCase()) => org?.campaign_hosts?.[host] || null;
+export const campaignHost = (org, id) => Object.entries(org?.campaign_hosts || {}).find(([, c]) => c === id)?.[0] || null;
+
 const bySlug = async (slug) => {
   const { data } = await supabase.from("organizations").select("*").eq("slug", String(slug).toLowerCase()).maybeSingle();
   return data;
@@ -117,11 +121,16 @@ export function useCampaigns() {
       return data.map((c) => ({ ...c, membership_tiers: (c.membership_tiers || []).sort((a, b) => a.sort_order - b.sort_order) }));
     },
   });
-  const campaigns = q.data || [];
+  // On a campaign's own address, the other campaigns don't exist (even if this one is closed).
+  const only = hostCampaignId(org);
+  const campaigns = (q.data || []).filter((c) => !only || c.id === only);
+  const listed = campaigns.filter((c) => c.is_active && (only || !c.is_unlisted)); // what the public main page offers
   return {
     ...q,
     campaigns,
-    defaultCampaign: campaigns.find((c) => c.is_default && c.is_active) || campaigns.find((c) => c.is_active) || null,
+    listed,
+    onOwnAddress: !!only,
+    defaultCampaign: listed.find((c) => c.is_default) || listed[0] || null,
     bySlug: (slug) => campaigns.find((c) => c.slug === String(slug || "").toLowerCase()) || null,
   };
 }

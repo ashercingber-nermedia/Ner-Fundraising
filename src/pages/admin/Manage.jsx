@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useOrg, useCampaigns } from "@/lib/org";
+import { campaignHost, useOrg, useCampaigns } from "@/lib/org";
 import { api, money, supabase, uploadAsset } from "@/lib/supabase";
 import { selectCls, useDonations } from "@/pages/admin/Admin";
 import { perPayment, sponsorKey } from "@/lib/sponsor";
@@ -16,7 +16,7 @@ const Check = ({ label, checked, onChange }) => <label className="flex items-cen
 const Field = ({ label, children, className = "" }) => <div className={className}><Label className="text-brand/80">{label}</Label>{children}</div>;
 
 // ───────────── Campaigns ─────────────
-const NEW = { name: "", slug: "", type: "regular", goal_amount: 0, is_active: true, is_default: false, counts_all_campaigns: false, headline: "", description: "", tag_labels: [], images: [], quick_amounts: [50, 100, 180, 250, 360, 500, 1000], suggested_tiers: [], sponsorships: [], allow_recurring: true, spin_segments: [{ amount: 18, weight: 4 }, { amount: 36, weight: 4 }, { amount: 54, weight: 3 }, { amount: 72, weight: 3 }, { amount: 100, weight: 2 }, { amount: 180, weight: 2 }, { amount: 250, weight: 1 }, { amount: 360, weight: 1 }], raffle_prize: "", membership_period: "year", membership_tiers: [] };
+const NEW = { name: "", slug: "", type: "regular", goal_amount: 0, is_active: true, is_default: false, is_unlisted: false, counts_all_campaigns: false, headline: "", description: "", tag_labels: [], images: [], quick_amounts: [50, 100, 180, 250, 360, 500, 1000], suggested_tiers: [], sponsorships: [], allow_recurring: true, spin_segments: [{ amount: 18, weight: 4 }, { amount: 36, weight: 4 }, { amount: 54, weight: 3 }, { amount: 72, weight: 3 }, { amount: 100, weight: 2 }, { amount: 180, weight: 2 }, { amount: 250, weight: 1 }, { amount: 360, weight: 1 }], raffle_prize: "", membership_period: "year", membership_tiers: [] };
 
 export function Campaigns() {
   const { org } = useOrg();
@@ -86,7 +86,7 @@ export function Campaigns() {
         </div>
         {campaigns.map((x) => (
           <button key={x.id} onClick={() => setC({ ...x, headline: x.headline || "", description: x.description || "", raffle_prize: x.raffle_prize || "" })} className="w-full text-left bg-white rounded-xl shadow p-4 flex justify-between items-center hover:ring-2 ring-gold">
-            <div><p className="font-semibold text-brand">{x.name}</p><p className="text-xs text-gray-500">/c/{x.slug} · {{ regular: "Regular", spin_raffle: "Spin raffle", membership: "Membership" }[x.type]}{x.is_default ? " · home page" : ""}{x.is_active ? "" : " · closed"}</p></div>
+            <div><p className="font-semibold text-brand">{x.name}</p><p className="text-xs text-gray-500">{campaignHost(org, x.id) || `/c/${x.slug}`} · {{ regular: "Regular", spin_raffle: "Spin raffle", membership: "Membership" }[x.type]}{x.is_default ? " · home page" : ""}{x.is_unlisted ? " · hidden from main page" : ""}{x.is_active ? "" : " · closed"}</p></div>
             <span className="text-brand">{Number(x.goal_amount) > 0 ? `Goal ${money(x.goal_amount)}` : ""}</span>
           </button>
         ))}
@@ -113,7 +113,8 @@ export function Campaigns() {
         </div>
         <div className="flex gap-5 flex-wrap">
           <Check label="Open for donations" checked={c.is_active} onChange={(v) => set("is_active", v)} />
-          <Check label="Show on the home page" checked={c.is_default} onChange={(v) => set("is_default", v)} />
+          <Check label="Show on the home page" checked={c.is_default} onChange={(v) => setC((x) => ({ ...x, is_default: v, is_unlisted: v ? false : x.is_unlisted }))} />
+          <Check label="Hide from the main page (separate page, link only)" checked={!!c.is_unlisted} onChange={(v) => setC((x) => ({ ...x, is_unlisted: v, is_default: v ? false : x.is_default }))} />
           <Check label="Total includes every campaign" checked={c.counts_all_campaigns} onChange={(v) => set("counts_all_campaigns", v)} />
         </div>
 

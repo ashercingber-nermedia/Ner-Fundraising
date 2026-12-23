@@ -1,8 +1,9 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { queryClientInstance } from "@/lib/query-client";
-import { OrgProvider, PLATFORM_HOME, Spinner, isPlatformHost, useOrg } from "@/lib/org";
+import { useEffect } from "react";
+import { OrgProvider, PLATFORM_HOME, Spinner, campaignHost, hostCampaignId, isPlatformHost, orgUrl, useCampaigns, useOrg } from "@/lib/org";
 import CampaignPage, { OrgHome, ProjectorPage } from "@/pages/OrgPages";
 import { AllDonationsPage, CenterMessage, DefaultDonate, DonatePage, KioskPage, TeamLink, LegacyRedirect, LoginPage, ThankYouPage } from "@/pages/PublicPages";
 import { PlatformPage, StartPage } from "@/pages/PlatformPages";
@@ -32,9 +33,28 @@ function PlatformSite() {
   );
 }
 
+// A campaign with its own address is shown only there; the admin pages stay on the organization's main address.
+function useRightAddress(org) {
+  const { pathname, search, hash } = useLocation();
+  const { campaigns } = useCampaigns();
+  const only = hostCampaignId(org);
+  const slug = /^\/c\/([^/]+)/.exec(pathname)?.[1];
+  let to = null;
+  if (only && /^\/(admin|login|platform)(\/|$)/.test(pathname)) to = orgUrl(org);
+  else if (org && !only && !isPlatformHost() && slug) {
+    const host = campaignHost(org, campaigns.find((c) => c.slug === slug.toLowerCase())?.id);
+    if (host) to = `https://${host}`;
+  }
+  const page = to && !only && pathname.toLowerCase().replace(/\/$/, "") === `/c/${slug.toLowerCase()}` ? "/" : pathname;
+  const url = to && to + page + search + hash;
+  useEffect(() => { if (url) window.location.replace(url); }, [url]);
+  return !url;
+}
+
 function Site() {
   const { org, isAdmin } = useOrg();
-  if (org === undefined) return <Spinner />;
+  const here = useRightAddress(org);
+  if (org === undefined || !here) return <Spinner />;
   if (!org) {
     if (isPlatformHost()) return <PlatformSite />;
     return (
@@ -52,8 +72,8 @@ function Site() {
   const classic = org.theme?.layout === "classic";
   return (
     <Routes>
-      <Route path="/" element={classic ? <ClassicHome /> : <OrgHome />} />
-      <Route path="/screen" element={classic ? <ClassicHome /> : <ProjectorPage />} />
+      <Route path="/" element={hostCampaignId(org) ? <CampaignPage /> : classic ? <ClassicHome /> : <OrgHome />} />
+      <Route path="/screen" element={classic && !hostCampaignId(org) ? <ClassicHome /> : <ProjectorPage />} />
       <Route path="/c/:slug" element={<CampaignPage />} />
       <Route path="/c/:slug/screen" element={<ProjectorPage />} />
       <Route path="/c/:slug/donate" element={<DonatePage />} />

@@ -92,7 +92,7 @@ export function DonatePage() {
   const raised = Number(feed?.raised || 0), goal = Number(campaign.goal_amount || 0);
   const title = campaign.type === "membership" ? "Become a member" : campaign.type === "spin_raffle" ? "Spin to give" : "Complete your gift";
   return (
-    <SiteLayout nav={false}>
+    <SiteLayout nav={false} campaign={campaign}>
       <div className="wrap screen">
         <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> Back to {campaign.name}</Link>
         {campaign.type === "regular"
@@ -147,7 +147,7 @@ export function DonatePage() {
 export function KioskPage() {
   const [params] = useSearchParams();
   const { org, isAdmin, authChecked } = useOrg();
-  const { campaigns, defaultCampaign, isLoading } = useCampaigns();
+  const { campaigns, listed, defaultCampaign, isLoading } = useCampaigns();
   const key = params.get("key") || localStorage.getItem("kiosk_key") || undefined;
   const [allowed, setAllowed] = useState(null);
   const [reader, setReader] = useState(null);
@@ -173,15 +173,17 @@ export function KioskPage() {
 
   if (isLoading || allowed === null) return <Spinner />;
   if (!allowed) return <CenterMessage title="This kiosk link is not valid">Ask an admin for a new kiosk link.</CenterMessage>;
-  const active = campaigns.filter((c) => c.is_active);
-  const campaign = active.find((c) => c.slug === slug) || defaultCampaign;
+  // An unlisted campaign shows on a tablet only when its link asks for it (?c=...), and then alone
+  const asked = campaigns.find((c) => c.is_active && c.slug === slug);
+  const active = asked?.is_unlisted ? [asked] : listed;
+  const campaign = asked || defaultCampaign;
   if (!campaign) return <CenterMessage title="No active campaign" />;
   const goal = Number(campaign.goal_amount || 0);
   const raised = Number(feed?.raised || 0);
   const welcome = campaign.type === "membership" ? "Membership" : campaign.type === "spin_raffle" ? "Spin raffle" : "Give";
 
   return (
-    <SiteLayout nav={false} className="kiosk">
+    <SiteLayout nav={false} className="kiosk" campaign={campaign}>
       <div className="wrap screen">
         <div className="kiosk-top">
           {active.length > 1 ? (
@@ -215,7 +217,7 @@ export function AllDonationsPage() {
   const list = [...(feed?.donations || [])].sort((a, b) => b.amount - a.amount);
   const c = campaign;
   return (
-    <SiteLayout>
+    <SiteLayout campaign={campaign}>
       <div className="wrap screen">
         <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> Back</Link>
         <Subhead label="Our community" title={campaign.name} />
@@ -246,12 +248,13 @@ export function ThankYouPage() {
   const { org } = useOrg();
   const [params] = useSearchParams();
   const c = params.get("c");
+  const { bySlug } = useCampaigns();
   // The gift went through, so the form starts fresh next time
   useEffect(() => {
     try { Object.keys(sessionStorage).filter((k) => k.startsWith("gift-draft:")).forEach((k) => sessionStorage.removeItem(k)); } catch { /* storage is blocked */ }
   }, []);
   return (
-    <SiteLayout>
+    <SiteLayout campaign={bySlug(c)}>
       <div className="wrap center-page">
         <div className="panel">
           <CircleCheck size={56} className="done-icon" />

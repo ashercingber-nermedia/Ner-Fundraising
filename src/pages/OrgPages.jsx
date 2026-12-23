@@ -25,9 +25,9 @@ function NotAvailable() {
 // ───────────── Organization home: hero, trust strip, campaign cards ─────────────
 export function OrgHome() {
   const { org } = useOrg();
-  const { campaigns, defaultCampaign, isLoading } = useCampaigns();
+  const { listed, defaultCampaign, isLoading } = useCampaigns();
   if (isLoading) return <Spinner />;
-  const active = campaigns.filter((c) => c.is_active).sort((a, b) => (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0));
+  const active = [...listed].sort((a, b) => (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0));
   const hero = org.theme?.hero_image || "/stock/sanctuary.jpg";
   const city = shortAddress(org.address);
   const words = org.name.trim().split(/\s+/);
@@ -108,7 +108,7 @@ function CampaignCard({ c, i }) {
 export default function CampaignPage() {
   const { slug } = useParams();
   const { org } = useOrg();
-  const { campaigns, bySlug, defaultCampaign, isLoading } = useCampaigns();
+  const { listed, onOwnAddress, bySlug, defaultCampaign, isLoading } = useCampaigns();
   const campaign = slug ? bySlug(slug) : defaultCampaign;
   const { data: feed } = useFeed(campaign?.id, 8000);
   const [amount, setAmount] = useState(null);
@@ -122,8 +122,8 @@ export default function CampaignPage() {
   const goal = Number(c.goal_amount || 0);
   const donations = feed?.donations || [];
   const donateUrl = `/c/${c.slug}/donate`;
-  const pageUrl = `${window.location.origin}/c/${c.slug}`;
-  const many = campaigns.filter((x) => x.is_active).length > 1;
+  const pageUrl = onOwnAddress ? window.location.origin : `${window.location.origin}/c/${c.slug}`;
+  const many = !c.is_unlisted && listed.length > 1;
   const isSpin = c.type === "spin_raffle", isMember = c.type === "membership";
   const sold = feed?.tickets_sold || [];
   const total = Number(c.ticket_count) || feed?.tickets_total || 0;
@@ -135,7 +135,7 @@ export default function CampaignPage() {
     : isSpin ? `${sold.length} of ${total} tickets taken` : `${feed?.donors || 0} donation${feed?.donors === 1 ? "" : "s"}`;
 
   return (
-    <SiteLayout>
+    <SiteLayout campaign={c}>
       <div className="wrap screen">
         {many && <a href="/#campaigns" className="back-link"><ArrowLeft size={16} /> All campaigns</a>}
         {isSpin && c.raffle_winner && (

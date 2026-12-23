@@ -42,6 +42,11 @@ Webhook events needed: `checkout.session.completed`, `payment_intent.succeeded`,
 - **Teams** (Admin > Teams): each team has a photo, a goal and a "Donate to this team" link; gifts through it are credited to the team.
 - **Sponsorship levels** (Admin > Campaigns, regular campaigns): big tiles such as "Parnes Hayom $180 or 12 x $15". Options per level: number of payments, "monthly only", "featured" (top row), and the wording shown on the screen.
 
+## A separate campaign page (same back end)
+- Admin > Campaigns > "Hide from the main page": the campaign is reached only by its own link, and its pages don't link to the other campaigns.
+- Its own address (optional, set in the database): add the address to `organizations.domains` and `{ "address": "<campaign id>" }` to
+  `organizations.campaign_hosts`. That address shows only that campaign, `/c/<campaign>` on the main address goes there, and admin pages stay on the main address.
+
 ## Moving a customer in from Base44 (keys never pass through anyone's hands)
 1. Create the organization and its campaign (set the campaign's `legacy_names` to the old campaign labels, `''` for unlabeled).
 2. Make a one-time token (`secret_import_token` as the owner, or insert its SHA-256 with `create_secret_import`), save it on the Base44 app as the secret `NER_MEDIA_IMPORT_TOKEN`.
