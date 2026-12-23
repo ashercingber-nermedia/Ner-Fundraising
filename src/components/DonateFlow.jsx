@@ -4,6 +4,7 @@ import { ArrowRight, CircleCheck, CreditCard, Loader2, Search, UserPlus } from "
 import { api, money, everyLabel } from "@/lib/supabase";
 import SpinWheel, { BigRedButton } from "@/components/SpinWheel";
 import { levelsOf, monthlyOnly, perPayment, tileText } from "@/lib/sponsor";
+import { ojcPage } from "@/lib/ojc-page";
 
 const blank = { donor_name: "", phone: "", email: "", is_anonymous: false, dedication_type: "none", dedication_message: "" };
 const FUNDS = { matbia: "Matbia", ojc: "OJC" };
@@ -76,6 +77,8 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const spun = useRef(null);
   const idle = useRef(null);
 
+  const ojcLink = kiosk ? null : ojcPage(org); // OJC gifts taken on OJC's own page
+  const onOjcPage = !!ojcLink && method === "ojc_page";
   const tier = tiers.find((t) => t.id === tierId);
   const chosenLevel = levels.find((l) => l.key === level) || null;
   const levelSplit = !!chosenLevel && (monthlyOnly(chosenLevel) || (splitLevel && Number(chosenLevel.payments) > 1));
@@ -159,6 +162,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
 
   const submit = async (e) => {
     e.preventDefault();
+    if (onOjcPage) return; // paid on OJC's page, nothing to charge here
     setError("");
     if (type === "regular" && !chosenLevel) {
       if (!amount || amount <= 0) return setError("Please select or enter a donation amount.");
@@ -502,14 +506,15 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
             </div>
           )}
 
-          {type === "regular" && (org.donors_fund_enabled || org.matbia_enabled || org.ojc_enabled) && (
+          {type === "regular" && (org.donors_fund_enabled || org.matbia_enabled || org.ojc_enabled || ojcLink) && (
             <>
               <span className="flow-label">Payment method</span>
-              <div className={`option-grid ${[org.donors_fund_enabled, org.matbia_enabled, org.ojc_enabled].filter(Boolean).length === 2 ? "" : "two"}`}>
+              <div className={`option-grid ${[org.donors_fund_enabled, org.matbia_enabled, org.ojc_enabled || ojcLink].filter(Boolean).length === 2 ? "" : "two"}`}>
                 <button type="button" className="option" aria-pressed={method === "card"} onClick={() => setMethod("card")}>{kiosk ? "Card on reader" : "Debit / credit card"}</button>
                 {org.donors_fund_enabled && <button type="button" className="option" aria-pressed={method === "daf"} onClick={() => setMethod("daf")}>Donors Fund</button>}
                 {org.matbia_enabled && <button type="button" className="option" aria-pressed={method === "matbia"} onClick={() => pickFund("matbia")}>Matbia</button>}
                 {org.ojc_enabled && <button type="button" className="option" aria-pressed={method === "ojc"} onClick={() => pickFund("ojc")}>OJC</button>}
+                {ojcLink && <button type="button" className="option" aria-pressed={onOjcPage} onClick={() => setMethod("ojc_page")}>OJC card</button>}
               </div>
               {method === "daf" && (
                 <div className="field-grid">
@@ -526,11 +531,20 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
             </>
           )}
 
-          {error && <p className="note error">{error}</p>}
-          <button type="submit" disabled={busy} className={`ner-btn wide ${type === "spin_raffle" ? "" : "gold"}`} style={{ marginTop: 16, minHeight: 56, fontSize: 16 }}>
+          {onOjcPage && (
+            <>
+              <div className="note" style={{ display: "block" }}>
+                You’ll give on OJC’s own secure page, made out to <strong>{ojcLink.payee}</strong>. There, enter your amount and card, and write <strong>{org.name}</strong> under “In Honor Of” so we know what your gift is for.
+              </div>
+              <a className="ner-btn wide gold" style={{ marginTop: 16, minHeight: 56, fontSize: 16 }} href={ojcLink.url} target="_blank" rel="noopener noreferrer">Continue to OJC <ArrowRight size={18} /></a>
+              <p className="muted center" style={{ fontSize: 12, marginTop: 8 }}>OJC gifts are added to the campaign total by hand, so yours may take a little while to show.</p>
+            </>
+          )}
+          {error && !onOjcPage && <p className="note error">{error}</p>}
+          {!onOjcPage && <button type="submit" disabled={busy} className={`ner-btn wide ${type === "spin_raffle" ? "" : "gold"}`} style={{ marginTop: 16, minHeight: 56, fontSize: 16 }}>
             {busy ? <Loader2 size={18} className="animate-spin" /> : type === "spin_raffle" ? `Authorize card (up to ${money(tickets)})` : type === "membership" ? `Join${tier ? ` · ${tier.name}` : ""}` : kiosk && method === "card" ? "Continue to card reader" : levelSplit ? `Donate ${money(perPayment(chosenLevel), perPayment(chosenLevel) % 1 ? 2 : 0)}/mo × ${chosenLevel.payments}` : planReady ? (basis ? `Donate ${usd(each)}/${every === "month" ? "mo" : every} × ${payments}` : "Donate") : `Donate${amount > 0 ? ` ${money(amount, amount % 1 ? 2 : 0)}` : ""}`}
             {!busy && <ArrowRight size={18} />}
-          </button>
+          </button>}
           {!kiosk && method === "card" && <p className="muted center" style={{ fontSize: 12, marginTop: 8 }}>You’ll enter your card on Stripe’s secure checkout page.</p>}
         </>
       )}
