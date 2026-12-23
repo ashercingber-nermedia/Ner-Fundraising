@@ -14,6 +14,7 @@ import Setup from "@/pages/admin/Setup";
 import CreatePoster from "@/pages/admin/CreatePoster";
 import Teams from "@/pages/admin/Teams";
 import Texts from "@/pages/admin/Texts";
+import { UpgradeGate } from "@/components/Upgrade";
 import ClassicHome from "@/pages/ClassicHome";
 
 function Message({ title, children }) {
@@ -93,13 +94,19 @@ function Site() {
         <Route path="campaigns" element={<Campaigns />} />
         <Route path="teams" element={<Teams />} />
         <Route path="members" element={<Members />} />
-        <Route path="texts" element={<Texts />} />
+        <Route path="texts" element={<Upgraded feature="Group texts"><Texts /></Upgraded>} />
         <Route path="settings" element={<Settings />} />
         <Route path="poster" element={<CreatePoster />} />
       </Route>
       <Route path="*" element={<LegacyRedirect />} />
     </Routes>
   );
+}
+
+// Admin tabs that only the upgraded version can use (free sites still see them).
+function Upgraded({ feature, children }) {
+  const { org } = useOrg();
+  return <UpgradeGate org={org} feature={feature}>{children}</UpgradeGate>;
 }
 
 export default function App() {
