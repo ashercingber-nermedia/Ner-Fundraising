@@ -34,14 +34,21 @@ async function adminOrg(b: any, req: Request) {
   return { org: await getOrg(b.org_id), user };
 }
 
+// Sending and setting up texts is part of the upgraded version (organizations.plan = 'pro', set by Ner Media).
+async function upgradedOrg(b: any, req: Request) {
+  const r = await adminOrg(b, req);
+  if (r.org.plan !== "pro") fail(403, "Group texts come with the upgraded version. Call Ner Media at 732-503-2116 to upgrade.");
+  return r;
+}
+
 const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
   async texts_status(b, req) { const { org } = await adminOrg(b, req); return textsStatus(org); },
-  async texts_connect(b, req) { const { org } = await adminOrg(b, req); return textsConnect(org); },
-  async texts_sheet_key(b, req) { const { org } = await adminOrg(b, req); return textsNewSheetKey(org); },
-  async texts_send(b, req) { const { org, user } = await adminOrg(b, req); return textsSend(org, b, user); },
+  async texts_connect(b, req) { const { org } = await upgradedOrg(b, req); return textsConnect(org); },
+  async texts_sheet_key(b, req) { const { org } = await upgradedOrg(b, req); return textsNewSheetKey(org); },
+  async texts_send(b, req) { const { org, user } = await upgradedOrg(b, req); return textsSend(org, b, user); },
   async texts_preview_list(b, req) { const { org } = await adminOrg(b, req); return textsPreviewList(org); },
-  async texts_add_contact(b, req) { const { org, user } = await adminOrg(b, req); return textsAddContact(org, b, user); },
-  async texts_send_list(b, req) { const { org, user } = await adminOrg(b, req); return textsSendList(org, user); },
+  async texts_add_contact(b, req) { const { org, user } = await upgradedOrg(b, req); return textsAddContact(org, b, user); },
+  async texts_send_list(b, req) { const { org, user } = await upgradedOrg(b, req); return textsSendList(org, user); },
   // From the Apps Script on the call-list sheet, holding the sheet key made in Admin > Texts.
   async texts_sheet_pending(b) { return sheetPending(b); },
   async texts_sheet_sync(b) { return sheetSync(b); },

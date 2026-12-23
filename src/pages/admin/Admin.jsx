@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Outlet } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, Eye, EyeOff, Link2, Loader2, Mail, MailCheck, Monitor, Pencil, Tablet, Trash2, Upload, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Eye, EyeOff, Link2, Loader2, Mail, MailCheck, Lock, Monitor, Pencil, Tablet, Trash2, Upload, XCircle } from "lucide-react";
+import { isUpgraded } from "@/components/Upgrade";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,7 +33,7 @@ export function AdminLayout() {
             <NavLink to="/admin/campaigns" className={tab}>Campaigns</NavLink>
             <NavLink to="/admin/teams" className={tab}>Teams</NavLink>
             <NavLink to="/admin/members" className={tab}>Members</NavLink>
-            <NavLink to="/admin/texts" className={tab}>Texts</NavLink>
+            <NavLink to="/admin/texts" className={tab}>Texts{!isUpgraded(org) && <Lock className="w-3 h-3 inline ml-1 -mt-0.5 opacity-60" />}</NavLink>
             <NavLink to="/admin/poster" className={tab}>Poster</NavLink>
             <NavLink to="/admin/settings" className={tab}>Settings</NavLink>
             <a href="/screen" target="_blank" rel="noopener" className="px-3 py-2 rounded-md text-sm font-medium text-brand hover:bg-brand/10 inline-flex items-center gap-1"><Monitor className="w-4 h-4" />Projector</a>
