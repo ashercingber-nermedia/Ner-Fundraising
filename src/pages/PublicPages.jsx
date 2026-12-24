@@ -11,6 +11,7 @@ import NerBadge from "@/components/NerBadge";
 import CombinedTotal, { StagePicker, useCombined } from "@/components/CombinedTotal";
 import SiteLayout, { Progress, Subhead, typeTag } from "@/components/SiteLayout";
 import { paymentsReady } from "@/pages/admin/Setup";
+import QuietPage from "@/components/QuietPage";
 import { useOrg, useCampaigns, useFeed, Spinner } from "@/lib/org";
 import { api, money, supabase } from "@/lib/supabase";
 import { sponsorLabel } from "@/lib/sponsor";
@@ -77,9 +78,8 @@ export function DonatePage() {
   const { slug } = useParams();
   const [params] = useSearchParams();
   const { org } = useOrg();
-  const { bySlug, isLoading, support } = useCampaigns();
+  const { bySlug, isLoading } = useCampaigns();
   const campaign = bySlug(slug);
-  const quiet = !!support && campaign?.id === support.id; // gifts after the campaign was archived: no totals
   const { data: feed } = useFeed(campaign?.id, 30000);
   // ?team= is a team id (or a team's id from the old site, for links that were already shared)
   const teamRef = params.get("team");
@@ -92,15 +92,13 @@ export function DonatePage() {
   if (!campaign || !campaign.is_active) return <SiteLayout><div className="wrap center-page"><div className="panel"><h2>This campaign is not available</h2><Link to="/" className="ner-btn">Back to home</Link></div></div></SiteLayout>;
   if (campaign.is_closed) return <SiteLayout><div className="wrap center-page"><div className="panel closed-panel"><div className="completed-stamp" role="img" aria-label="Campaign completed">Completed</div><h2>Goal reached. Thank you!</h2><p className="muted">{campaign.name} is complete and is no longer taking donations.</p><Link to="/" className="ner-btn gold">Back to home</Link></div></div></SiteLayout>;
   const amount = parseFloat(params.get("amount"));
-  // ?pay= comes from the small page of an archived campaign, where the donor already picked how to pay
-  const method = { daf: org.donors_fund_enabled, matbia: org.matbia_enabled, ojc: org.ojc_enabled }[params.get("pay")] && campaign.type === "regular" ? params.get("pay") : null;
   const open = paymentsReady(org) || ((org.donors_fund_enabled || org.matbia_enabled || org.ojc_enabled) && campaign.type === "regular");
   const raised = Number(feed?.raised || 0), goal = Number(campaign.goal_amount || 0);
   const title = campaign.type === "membership" ? "Become a member" : campaign.type === "spin_raffle" ? "Spin to give" : "Complete your gift";
   return (
     <SiteLayout nav={false} campaign={campaign}>
       <div className="wrap screen">
-        <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> {quiet ? "Back" : <>Back to {combined?.title || campaign.name}</>}</Link>
+        <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> Back to {combined?.title || campaign.name}</Link>
         {campaign.type === "regular"
           ? (
             (org.theme?.hero_title || org.theme?.story_pages) && org.about_text ? (
@@ -123,10 +121,10 @@ export function DonatePage() {
                 <h2>Online donations open soon</h2>
                 <p className="muted">{org.name} is finishing setting up its donation page. Please check back shortly.</p>
               </div>
-            ) : <>{combined && !teamRef && <StagePicker combined={combined} campaignId={campaign.id} query={window.location.search} />}<DonateFlow org={org} campaign={campaign} mode="web" resumeSpinId={params.get("spin")} prefill={{ method, amount: amount > 0 ? amount : null, monthly: params.get("monthly") === "1", tierId: params.get("tier"), sponsorship: params.get("sponsor"), team: team && (!team.campaign_id || team.campaign_id === campaign.id) ? team : null }} /></>}
+            ) : <>{combined && !teamRef && <StagePicker combined={combined} campaignId={campaign.id} query={window.location.search} />}<DonateFlow org={org} campaign={campaign} mode="web" resumeSpinId={params.get("spin")} prefill={{ amount: amount > 0 ? amount : null, monthly: params.get("monthly") === "1", tierId: params.get("tier"), sponsorship: params.get("sponsor"), team: team && (!team.campaign_id || team.campaign_id === campaign.id) ? team : null }} /></>}
           </section>
           <aside className="panel checkout-summary">
-            {!quiet && (() => {
+            {(() => {
               // Giving through a team: show the team's own total (and its goal, if it has one)
               const ft = team && (!team.campaign_id || team.campaign_id === campaign.id) ? (feed?.teams || []).find((x) => x.id === team.id) : null;
               const r = ft ? Number(ft.raised || 0) : raised, g = ft ? Number(ft.goal || 0) : goal;
@@ -260,11 +258,14 @@ export function ThankYouPage() {
   const { org } = useOrg();
   const [params] = useSearchParams();
   const c = params.get("c");
-  const { bySlug } = useCampaigns();
+  const { bySlug, support } = useCampaigns();
   // The gift went through, so the form starts fresh next time
   useEffect(() => {
     try { Object.keys(sessionStorage).filter((k) => k.startsWith("gift-draft:")).forEach((k) => sessionStorage.removeItem(k)); } catch { /* storage is blocked */ }
   }, []);
+  if (support && c === support.slug) {
+    return <QuietPage><div><h1>Thank you. Tizku L’Mitzvos</h1><p className="support-note">Your gift to {org.name} was received. If you entered an email, a receipt is on its way.</p></div></QuietPage>;
+  }
   return (
     <SiteLayout campaign={bySlug(c)}>
       <div className="wrap center-page">

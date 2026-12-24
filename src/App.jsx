@@ -4,9 +4,10 @@ import { Toaster } from "sonner";
 import { queryClientInstance } from "@/lib/query-client";
 import { useEffect } from "react";
 import { OrgProvider, PLATFORM_HOME, archiveSlug, onArchive, Spinner, campaignHost, hostCampaignId, isPlatformHost, joinedHome, orgUrl, useCampaigns, useOrg } from "@/lib/org";
-import CampaignPage, { OrgHome, ProjectorPage, SupportPage } from "@/pages/OrgPages";
+import CampaignPage, { OrgHome, ProjectorPage } from "@/pages/OrgPages";
 import { AllDonationsPage, CenterMessage, DefaultDonate, DonatePage, KioskPage, TeamLink, LegacyRedirect, LoginPage, ThankYouPage } from "@/pages/PublicPages";
 import { PlatformPage, StartPage } from "@/pages/PlatformPages";
+import SupportPage from "@/pages/SupportPage";
 import SetupRecurring from "@/pages/SetupRecurring";
 import { AdminLayout, Dashboard, Donations } from "@/pages/admin/Admin";
 import { Campaigns, Members, Settings } from "@/pages/admin/Manage";
@@ -98,20 +99,20 @@ function ArchiveSite() {
   );
 }
 
-// The main address after archiving: old links open the quiet page. Campaigns that were not archived (kept off the main
-// page) and the "General donations" gift form still work.
-function StillOpen({ children, page = false }) {
+// The main address after archiving: old links open the one small page. Campaigns that were not archived
+// (kept off the main page) still work.
+function StillOpen({ children }) {
   const { slug } = useParams();
   const { bySlug, support, isLoading } = useCampaigns();
   if (isLoading) return <Spinner />;
   const c = bySlug(slug);
-  return c?.is_active && !(page && c.id === support?.id) ? children : <Navigate to="/" replace />;
+  return c?.is_active && c.id !== support?.id ? children : <Navigate to="/" replace />;
 }
 const quiet = (
   <>
     <Route path="/" element={<SupportPage />} />
-    <Route path="/c/:slug" element={<StillOpen page><CampaignPage /></StillOpen>} />
-    <Route path="/c/:slug/all" element={<StillOpen page><AllDonationsPage /></StillOpen>} />
+    <Route path="/c/:slug" element={<StillOpen><CampaignPage /></StillOpen>} />
+    <Route path="/c/:slug/all" element={<StillOpen><AllDonationsPage /></StillOpen>} />
     <Route path="/c/:slug/donate" element={<StillOpen><DonatePage /></StillOpen>} />
     {["/screen", "/c/:slug/screen", "/team/:ref", "/donate", "/all"].map((p) => <Route key={p} path={p} element={<Navigate to="/" replace />} />)}
   </>
