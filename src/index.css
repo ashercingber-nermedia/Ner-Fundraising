@@ -236,3 +236,6 @@ button:focus-visible {
 .same-grid{display:contents}
 .side-donors>.detail-col{display:flex;flex-direction:column;gap:22px;min-width:0}
 @media(min-width:761px){.side-donors{grid-template-rows:auto 1fr}.side-donors>.detail-col{grid-column:2;grid-row:1/span 2}.side-donors>.share-panel{grid-column:1}}
+.whole-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ner .whole-tabs button{padding:9px 14px;min-height:44px;border:1px solid var(--line);border-radius:var(--radius-ner);background:var(--paper);color:var(--ink);font-weight:600;font-size:14px;cursor:pointer}
+.ner .whole-tabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}

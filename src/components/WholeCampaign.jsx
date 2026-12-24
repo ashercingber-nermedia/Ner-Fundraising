@@ -4,7 +4,7 @@ import { useCampaigns, useFeed, useOrg } from "@/lib/org";
 import { money } from "@/lib/supabase";
 
 // Shows a campaign that stands on its own page as one part of the whole effort (up to three parts).
-// Turned on with theme.whole = { on: campaign id, stages: [{ campaign: id, label, goal }] }.
+// Turned on with theme.whole = { on: campaign id, stages: [{ campaign: id, label, goal, short }] }; short names the donor-list button.
 // Only the display is joined: gifts on the page still go to that page's own campaign.
 export function useWhole(campaignId) {
   const { org } = useOrg();
@@ -15,7 +15,7 @@ export function useWhole(campaignId) {
   const feeds = [useFeed(id(0), 30000), useFeed(id(1), 30000), useFeed(id(2), 8000)];
   if (!on) return null;
   const stages = setup.stages.map((s, i) => ({
-    id: s.campaign, label: s.label, goal: Number(s.goal), mine: s.campaign === campaignId,
+    id: s.campaign, label: s.label, short: s.short, goal: Number(s.goal), mine: s.campaign === campaignId,
     closed: !!everyone.find((c) => c.id === s.campaign)?.is_closed,
     raised: Number(feeds[i].data?.raised || 0), donors: Number(feeds[i].data?.donors || 0),
     donations: feeds[i].data?.donations || [],
@@ -49,18 +49,26 @@ export function WholeTotal({ whole }) {
   );
 }
 
-// Everyone who gave to any part, in one list, biggest gifts first
+// Everyone who gave to any part, biggest gifts first, with a button for only this page's own donations
 export function WholeDonors({ whole }) {
   const [more, setMore] = useState(10);
-  const list = whole.stages.flatMap((s) => s.donations).sort((a, b) => b.amount - a.amount);
+  const [own, setOwn] = useState(false);
+  const mine = whole.stages.find((s) => s.mine);
+  const list = (own ? [mine] : whole.stages).flatMap((s) => s.donations).sort((a, b) => b.amount - a.amount);
   return (
     <section className="panel">
       <div className="eyebrow">Our community</div>
       <h2>See who gave</h2>
+      <div className="whole-tabs">
+        {[[false, "All donations"], [true, `${mine.short || mine.label} donations`]].map(([v, text]) => (
+          <button type="button" key={text} aria-pressed={own === v} onClick={() => { setOwn(v); setMore(10); }}>{text}</button>
+        ))}
+      </div>
       <div className="member-list">
         {list.slice(0, more).map((d) => (
           <div className="member-row donor-row" key={d.id}><span>{d.display_name}</span><strong>{money(d.amount)}</strong></div>
         ))}
+        {whole.ready && list.length === 0 && <p className="muted">Be the first to give.</p>}
       </div>
       {list.length > more && <button type="button" className="see-all" onClick={() => setMore((n) => (n < 50 ? 50 : list.length))}>Show more ({list.length - more})</button>}
     </section>
