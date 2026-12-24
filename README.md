@@ -66,7 +66,7 @@ Webhook events needed: `checkout.session.completed`, `payment_intent.succeeded`,
 | `PLATFORM_DOMAIN` | Defaults to `nermediagroup.com` |
 
 ## Texts (group texting through Connext)
-Admin > Texts shows every text to and from the organization's Connext number, with a box to text the whole group or one person.
+Admin > Texts shows every text to and from the organization's Connext number, with a box to text the whole group or one person (words, up to 5 pictures, or both).
 - Server: Supabase function `texts` (source in `supabase/functions/texts`, deployed with JWT checks off; it checks admins itself).
 - **Start receiving texts** makes a Connext webhook to `<supabase>/functions/v1/texts/connext-webhook?org=<slug>` (signed; secret kept in `org_secrets`).
   Each text from someone in the group goes on to the rest of the group. "called 12", "12 pledged 5000", "12 money in", "I'll collect 12" update the call list; "list" and "mine" text back the list. "add Moshe Katz 732-555-1234" (from anyone in the group, or "Add person" on the page) adds someone right away; the sheet bridge then writes them into the Callers tab.

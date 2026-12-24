@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle2, Copy, Loader2, Send, UserPlus, Users, XCircle } from "lucide-react";
+import { CheckCircle2, Copy, ImagePlus, Loader2, Send, UserPlus, Users, X, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -83,7 +83,7 @@ export default function Texts() {
             </CardTitle>
           </CardHeader>
           <Thread messages={shown} loading={loading} group={open === GROUP} />
-          <Composer org={org} to={open} disabled={!status?.has_key} count={open === GROUP ? contacts.length : 1} />
+          <Composer key={open} org={org} to={open} disabled={!status?.has_key} count={open === GROUP ? contacts.length : 1} />
         </Card>
       </div>
     </div>
@@ -122,20 +122,46 @@ function Thread({ messages, loading, group }) {
   );
 }
 
+// Reads a picture for texting; big ones are shrunk to a JPG so phones accept them.
+async function readPicture(file) {
+  const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error("Could not read that picture")); r.readAsDataURL(file); });
+  const small = file.size <= 900 * 1024 && ["image/jpeg", "image/png", "image/gif"].includes(file.type);
+  if (small) return { url, type: file.type };
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("That file isn't a picture this page can read")); i.src = url; });
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return { url: c.toDataURL("image/jpeg", 0.8), type: "image/jpeg" };
+}
+
 function Composer({ org, to, disabled, count }) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const [signAs, setSignAs] = useState(() => localStorage.getItem("texts_sign_as") || "");
   const [busy, setBusy] = useState(false);
+  const [pics, setPics] = useState([]);
+  const [asking, setAsking] = useState(false);
+  const fileRef = useRef(null);
+  const empty = !text.trim() && !pics.length;
+  const addPics = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = "";
+    if (pics.length + files.length > 5) return toast.error("Up to 5 pictures at a time");
+    try { const got = await Promise.all(files.map(readPicture)); setPics((p) => [...p, ...got]); } catch (err) { toast.error(err.message); }
+  };
   const send = async (e) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    if (to === "group" && !window.confirm(`Send this to all ${count} people in the group?`)) return;
+    e?.preventDefault();
+    if (empty || busy) return;
+    if (to === "group" && !asking) return setAsking(true);
+    setAsking(false);
     setBusy(true);
     try {
       localStorage.setItem("texts_sign_as", signAs);
-      await texts("texts_send", { org_id: org.id, to, message: text, sign_as: signAs });
-      setText("");
+      await texts("texts_send", { org_id: org.id, to, message: text, sign_as: signAs, ...(pics.length ? { pictures: pics.map((p) => ({ type: p.type, data: p.url.split(",")[1] })) } : {}) });
+      setText(""); setPics([]);
+      toast.success("Sent");
     } catch (err) { toast.error(err.message); }
     setBusy(false);
     qc.invalidateQueries({ queryKey: ["text_messages"] });
@@ -147,10 +173,29 @@ function Composer({ org, to, disabled, count }) {
         <Input className="h-8 w-40 text-sm" placeholder="e.g. Asher" value={signAs} onChange={(e) => setSignAs(e.target.value)} />
         <span>{signAs.trim() ? `Texts start with "${signAs.trim()}:"` : "Texts go out unsigned"}</span>
       </div>
+      {pics.length > 0 && (
+        <div className="flex gap-2 flex-wrap">
+          {pics.map((p, i) => (
+            <div key={i} className="relative">
+              <img src={p.url} alt={`Picture ${i + 1}`} className="h-20 rounded border bg-white" />
+              <button type="button" aria-label={`Remove picture ${i + 1}`} disabled={busy} onClick={() => setPics(pics.filter((_, j) => j !== i))} className="absolute -top-1.5 -right-1.5 bg-white border rounded-full p-0.5"><X className="w-3 h-3" /></button>
+            </div>
+          ))}
+        </div>
+      )}
+      {asking && (
+        <div className="flex items-center gap-2 flex-wrap rounded-md border bg-amber-50 p-2 text-sm">
+          <span className="flex-1">Send this to all {count} people in the group?</span>
+          <Button type="button" size="sm" variant="outline" onClick={() => setAsking(false)}>Cancel</Button>
+          <Button type="button" size="sm" className="bg-brand hover:bg-brand/90" onClick={() => send()}>Yes, send to the group</Button>
+        </div>
+      )}
       <div className="flex gap-2 items-end">
-        <textarea className="flex-1 rounded-md border border-input p-2 text-sm" rows={2} placeholder={disabled ? "Add the Connext API key in Settings first" : to === "group" ? "Text the whole group" : "Text just this person"} value={text} disabled={disabled || busy}
+        <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" aria-label="Pictures to send" onChange={addPics} />
+        <Button type="button" variant="outline" title="Add a picture" aria-label="Add a picture" disabled={disabled || busy || asking} onClick={() => fileRef.current?.click()}><ImagePlus className="w-4 h-4" /></Button>
+        <textarea className="flex-1 rounded-md border border-input p-2 text-sm" rows={2} placeholder={disabled ? "Add the Connext API key in Settings first" : to === "group" ? "Text the whole group" : "Text just this person"} value={text} disabled={disabled || busy || asking}
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) send(e); }} />
-        <Button type="submit" className="bg-brand hover:bg-brand/90" disabled={disabled || busy || !text.trim()}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}</Button>
+        <Button type="submit" className="bg-brand hover:bg-brand/90" aria-label="Send" disabled={disabled || busy || asking || empty}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}</Button>
       </div>
     </form>
   );

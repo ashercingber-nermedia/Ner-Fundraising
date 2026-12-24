@@ -25,6 +25,44 @@ export async function sha256(text: string) {
   return toHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 }
 
+type Picture = { name: string; type: string; bytes: Uint8Array };
+const PIC_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif" };
+
+/** Checks the pictures sent by the Texts page ([{ type, data: base64 }]). */
+export function readPictures(v: unknown): Picture[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v)) fail(400, "Could not read the pictures");
+  if (v.length > 5) fail(400, "Up to 5 pictures at a time");
+  return v.map((p: any, i: number) => {
+    const ext = PIC_TYPES[String(p?.type)];
+    if (!ext) fail(400, "Pictures must be JPG, PNG or GIF");
+    let bytes: Uint8Array;
+    try { bytes = Uint8Array.from(atob(String(p.data || "")), (c) => c.charCodeAt(0)); } catch { return fail(400, "Could not read that picture"); }
+    if (!bytes.length) fail(400, "Could not read that picture");
+    if (bytes.length > 3.5 * 1024 * 1024) fail(400, "That picture is too big (max 3.5 MB)");
+    return { name: `picture-${i + 1}.${ext}`, type: String(p.type), bytes };
+  });
+}
+
+/** Sends one picture (with optional words) as a picture text. */
+async function cxPicture(key: string, to: string[], message: string, pic: Picture) {
+  const fd = new FormData();
+  fd.append("body", JSON.stringify({ types: ["sms"], recipients: to, message }));
+  fd.append("media", new File([pic.bytes], pic.name, { type: pic.type }), pic.name);
+  const res = await fetch(`${CX}/blasts/send`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Idempotency-Key": crypto.randomUUID() },
+    body: fd,
+    signal: AbortSignal.timeout(40000),
+  });
+  const txt = await res.text();
+  if (!res.ok) {
+    let m = txt;
+    try { m = JSON.parse(txt).message || txt; } catch { /* plain text */ }
+    throw new Error(`Connext (${res.status}): ${m}`.slice(0, 300));
+  }
+}
+
 export async function cx(key: string, method: string, path: string, body?: unknown) {
   const res = await fetch(CX + path, {
     method,
@@ -102,15 +140,27 @@ export function parseAdd(text: string) {
 }
 
 /** Sends and records an outgoing text. */
-export async function sendAndRecord(org: any, to: string[], message: string, meta: { to_group: boolean; phone?: string; contact_name?: string; sent_by: string }) {
+export async function sendAndRecord(org: any, to: string[], message: string, meta: { to_group: boolean; phone?: string; contact_name?: string; sent_by: string; pictures?: Picture[] }) {
   const key = await connextKey(org.id);
+  const pics = meta.pictures || [];
   const list = [...new Set(to.map(phone10).filter(Boolean))];
   if (!list.length) fail(400, "Nobody to send to yet. Add phone numbers in the sheet's Callers tab.");
   const body = String(message || "").trim().slice(0, 3000);
-  if (!body) fail(400, "Type a message first");
-  const error = await blast(key, list, body);
+  if (!body && !pics.length) fail(400, "Type a message or add a picture first");
+  let error: string | null = null, picsSent = 0;
+  if (!pics.length) error = await blast(key, list, body);
+  else {
+    // Words go with the first picture; long words go first as their own text.
+    const long = body.length > MAX_TEXT;
+    if (long) error = await blast(key, list, body);
+    try {
+      for (let i = 0; !error && i < pics.length; i++) { await cxPicture(key, list, i === 0 && !long ? body : "", pics[i]); picsSent++; }
+    } catch (e) { error = (e as Error).message; }
+    if (error && picsSent) error = `${picsSent} of ${pics.length} pictures went out, then: ${error}`;
+  }
+  const picNote = pics.length ? `${pics.length} picture${pics.length > 1 ? "s" : ""}` : null;
   await db.from("text_messages").insert({
-    org_id: org.id, direction: "out", body, to_group: meta.to_group, phone: meta.phone || null,
+    org_id: org.id, direction: "out", body: body || `(${picNote})`, note: body ? picNote : null, to_group: meta.to_group, phone: meta.phone || null,
     contact_name: meta.contact_name || null, recipients: list.length, sent_by: meta.sent_by,
     status: error ? "failed" : "sent", error,
   });
@@ -201,13 +251,16 @@ export function parseReply(text: string, rows: Row[]) {
     s = s.replace(am[0], " ");
   }
   r.noAnswer = /\b(no answer|didn'?t answer|not answering|left (?:a )?(?:message|msg)|voicemail|vm|try again|not home|didn'?t reach|couldn'?t reach)\b/.test(s);
-  r.called = !r.noAnswer && (/\b(called|calld|spoke|spoken|reached|talked|done|got him|got her)\b/.test(s) || r.amount !== null);
+  r.called = !r.noAnswer && !s.includes("?") && /\b(called|calld|spoke|spoken|reached|talked|done|got him|got her|pledged?|pledging|gave|giving)\b/.test(s);
   r.moneyIn = /\b(money in|paid|collected|received|got (?:the )?(?:money|check|cheque|cash|payment)|check in|cash in)\b/.test(s);
   r.collect = /\b(i'?ll collect|i will collect|i'?m collecting|im collecting|i'?ll pick (?:it )?up|i will pick (?:it )?up)\b/.test(s);
 
   const byNum = new Map(rows.map((x) => [x.num, x]));
   const nums: number[] = [];
-  for (const m of s.matchAll(/#?\b(\d{1,3})\b/g)) {
+  // A bare number counts as a list number only in a short text ("12 called"); otherwise it needs a "#"
+  // (addresses, tax IDs and zip codes were being read as list numbers).
+  const short = s.trim().split(/\s+/).length <= 6;
+  for (const m of s.matchAll(short ? /#?\b(\d{1,3})\b/g : /#(\d{1,3})\b/g)) {
     const n = Number(m[1]);
     if (byNum.has(n) && !nums.includes(n)) nums.push(n);
   }
@@ -222,7 +275,7 @@ export function parseReply(text: string, rows: Row[]) {
   } else if (!r.rows.length && (r.amount !== null || r.moneyIn || r.collect)) {
     r.problem = 'Which name? Please add the number from the list, like "12 pledged 5000". Text "list" to get the list.';
   }
-  if (!acting) r.rows = [];
+  if (!acting || s.trim().split(/\s+/).length > 30) r.rows = [];   // long messages are chat, not list updates
   return r;
 }
 
@@ -232,19 +285,21 @@ const money = (n: number) => "$" + n.toLocaleString("en-US");
 async function applyReply(org: any, list: Row[], p: ReturnType<typeof parseReply>, from: { name: string }, text: string) {
   const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "numeric", day: "numeric" }).format(new Date());
   const done: string[] = [];
+  const held: string[] = [];
   for (const row of p.rows) {
     const what: string[] = [];
     const upd: Record<string, unknown> = { org_id: org.id, num: row.num, note: `${day} ${from.name}: ${text}`.slice(0, 500) };
     if (p.called) { row.called = true; upd.called = true; what.push("called"); }
-    if (p.amount !== null) { row.amount = money(p.amount); upd.amount = row.amount; what.push(row.amount); }
-    if (p.moneyIn) { row.moneyIn = true; upd.money_in = true; what.push("money in"); }
+    // Money in a text is never written to the sheet: it is held for Asher to confirm (see text_messages.note).
+    if (p.amount !== null) held.push(`#${row.num} ${row.name}: ${money(p.amount)}`);
+    if (p.moneyIn) held.push(`#${row.num} ${row.name}: money in`);
     if (p.collect) { row.collects = from.name; upd.collects = from.name; what.push(`${from.name} collects`); }
     if (p.noAnswer) what.push("no answer yet");
-    await db.from("text_sheet_updates").insert(upd);
+    if (what.length || upd.collects) await db.from("text_sheet_updates").insert(upd);
     if (what.length) done.push(`#${row.num} ${row.name}: ${what.join(", ")}`);
   }
   await db.from("text_list").upsert({ org_id: org.id, rows: list, updated_at: new Date().toISOString() });
-  return done;
+  return { done, held };
 }
 
 // ───────────── Incoming texts (Connext webhook) ─────────────
@@ -327,17 +382,18 @@ async function handleInbound(org: any, key: string | undefined, msgId: string, f
     return;
   }
   const p = parseReply(t, rows);
-  let done: string[] = [];
-  if (p.problem) await reply(p.problem, "auto");
-  else if (p.rows.length) done = await applyReply(org, rows, p, from, t);
+  let done: string[] = [], held: string[] = [];
+  // Chat that doesn't name a row is just passed on (no "which name?" replies: they flooded the group's chats).
+  if (!p.problem && p.rows.length) ({ done, held } = await applyReply(org, rows, p, from, t));
+  if (!held.length && (p.amount !== null || p.moneyIn)) held.push("money mentioned, no row matched");
 
-  const everyone = contacts.map((c) => c.phone);
-  const to = done.length ? everyone : everyone.filter((x) => x !== from.phone);
+  const to = contacts.map((c) => c.phone).filter((x) => x !== from.phone);
   if (!to.length) return;
-  const out = `${from.name}: ${t}` + (done.length ? "\n> " + done.join("\n> ") : "");
+  const out = `${from.name}: ${t}`;   // nothing added by the system
   const error = await blast(key, to, out);
   await db.from("text_messages").update({
-    to_group: true, recipients: to.length, note: done.join("; ") || null,
+    to_group: true, recipients: to.length,
+    note: [done.join("; "), held.length ? "MONEY - ASHER TO CONFIRM: " + held.join("; ") : ""].filter(Boolean).join(" | ") || null,
     status: error ? "failed" : "passed on", error,
   }).eq("id", msgId);
 }
@@ -399,9 +455,10 @@ export async function sheetSync(b: any) {
       if (u.collects) r.collects = u.collects;
     }
     const before = await getList(org.id);
-    const changes = before.synced ? diffRows(before.rows, fresh) : [];
+    // No "List update" until the sheet has sent a real list once (so the first full list isn't texted as changes).
+    const changes = before.synced && before.rows.length ? diffRows(before.rows, fresh) : [];
     await db.from("text_list").upsert({ org_id: org.id, rows: fresh, synced_at: new Date().toISOString(), updated_at: new Date().toISOString() });
-    if (changes.length && secrets.connext_api_key) {
+    if (false && changes.length && secrets.connext_api_key) {   // "List update" texts turned off (Asher, 12/22)
       const to = (await contactsOf(org.id)).map((c) => c.phone);
       if (to.length) {
         const msg = ascii("List update:\n" + changes.join("\n"));
@@ -455,9 +512,11 @@ export async function textsNewSheetKey(org: any) {
 export async function textsSend(org: any, b: any, user: any) {
   const signAs = cleanName(b.sign_as, 40);
   const msg = String(b.message || "").trim();
+  const pictures = readPictures(b.pictures);
+  const words = signAs && msg ? `${signAs}: ${msg}` : msg;
   if (b.to === "group") {
     const to = (await contactsOf(org.id)).map((c) => c.phone);
-    return sendAndRecord(org, to, signAs ? `${signAs}: ${msg}` : msg, { to_group: true, sent_by: user.email || "admin" });
+    return sendAndRecord(org, to, words, { pictures, to_group: true, sent_by: user.email || "admin" });
   }
   const phone = phone10(b.to);
   if (!phone) fail(400, "Pick who to send to");
@@ -466,7 +525,7 @@ export async function textsSend(org: any, b: any, user: any) {
     const { data } = await db.from("text_messages").select("id").eq("org_id", org.id).eq("phone", phone).eq("direction", "in").limit(1);
     if (!data?.length) fail(400, "You can only text the group, a caller, or a number that texted in");
   }
-  return sendAndRecord(org, [phone], signAs ? `${signAs}: ${msg}` : msg, { to_group: false, phone, contact_name: c?.name, sent_by: user.email || "admin" });
+  return sendAndRecord(org, [phone], words, { pictures, to_group: false, phone, contact_name: c?.name, sent_by: user.email || "admin" });
 }
 
 export async function textsSendList(org: any, user: any) {
@@ -491,3 +550,4 @@ export async function textsAddContact(org: any, b: any, user: any) {
   if (!r.added) fail(400, `${r.existing} already has that number`);
   return { ok: true };
 }
+
