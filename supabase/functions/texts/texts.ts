@@ -44,16 +44,19 @@ export function readPictures(v: unknown): Picture[] {
   });
 }
 
-/** Sends one picture (with optional words) as a picture text. */
-async function cxPicture(key: string, to: string[], message: string, pic: Picture) {
-  const fd = new FormData();
-  fd.append("body", JSON.stringify({ types: ["sms"], recipients: to, message }));
-  fd.append("media", new File([pic.bytes], pic.name, { type: pic.type }), pic.name);
+/** Sends pictures (with optional words) as one picture text. Built by hand because Connext wants the
+ *  "body" part typed application/json, and FormData would turn that into a file. */
+async function cxPictures(key: string, to: string[], message: string, pics: Picture[]) {
+  const edge = "----nermedia" + crypto.randomUUID().replace(/-/g, "");
+  const body = JSON.stringify({ types: ["sms"], recipients: to, ...(message ? { message } : {}) });
+  const parts: (string | Uint8Array)[] = [`--${edge}\r\nContent-Disposition: form-data; name="body"\r\nContent-Type: application/json\r\n\r\n${body}\r\n`];
+  pics.forEach((p, i) => parts.push(`--${edge}\r\nContent-Disposition: form-data; name="media${i}"; filename="${p.name}"\r\nContent-Type: ${p.type}\r\n\r\n`, p.bytes, "\r\n"));
+  parts.push(`--${edge}--\r\n`);
   const res = await fetch(`${CX}/blasts/send`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Idempotency-Key": crypto.randomUUID() },
-    body: fd,
-    signal: AbortSignal.timeout(40000),
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": `multipart/form-data; boundary=${edge}` },
+    body: await new Blob(parts as BlobPart[]).arrayBuffer(),
+    signal: AbortSignal.timeout(60000),
   });
   const txt = await res.text();
   if (!res.ok) {
@@ -147,16 +150,12 @@ export async function sendAndRecord(org: any, to: string[], message: string, met
   if (!list.length) fail(400, "Nobody to send to yet. Add phone numbers in the sheet's Callers tab.");
   const body = String(message || "").trim().slice(0, 3000);
   if (!body && !pics.length) fail(400, "Type a message or add a picture first");
-  let error: string | null = null, picsSent = 0;
-  if (!pics.length) error = await blast(key, list, body);
-  else {
-    // Words go with the first picture; long words go first as their own text.
-    const long = body.length > MAX_TEXT;
-    if (long) error = await blast(key, list, body);
-    try {
-      for (let i = 0; !error && i < pics.length; i++) { await cxPicture(key, list, i === 0 && !long ? body : "", pics[i]); picsSent++; }
-    } catch (e) { error = (e as Error).message; }
-    if (error && picsSent) error = `${picsSent} of ${pics.length} pictures went out, then: ${error}`;
+  let error: string | null = null;
+  // Words go with the pictures; long words go first as their own text.
+  const long = body.length > MAX_TEXT;
+  if (!pics.length || long) error = await blast(key, list, body);
+  if (pics.length && !error) {
+    try { await cxPictures(key, list, long ? "" : body, pics); } catch (e) { error = (long ? "The words went out but not the pictures: " : "") + (e as Error).message; }
   }
   const picNote = pics.length ? `${pics.length} picture${pics.length > 1 ? "s" : ""}` : null;
   await db.from("text_messages").insert({
