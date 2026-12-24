@@ -92,6 +92,8 @@ export function DonatePage() {
   if (!campaign || !campaign.is_active) return <SiteLayout><div className="wrap center-page"><div className="panel"><h2>This campaign is not available</h2><Link to="/" className="ner-btn">Back to home</Link></div></div></SiteLayout>;
   if (campaign.is_closed) return <SiteLayout><div className="wrap center-page"><div className="panel closed-panel"><div className="completed-stamp" role="img" aria-label="Campaign completed">Completed</div><h2>Goal reached. Thank you!</h2><p className="muted">{campaign.name} is complete and is no longer taking donations.</p><Link to="/" className="ner-btn gold">Back to home</Link></div></div></SiteLayout>;
   const amount = parseFloat(params.get("amount"));
+  // ?pay= comes from the small page of an archived campaign, where the donor already picked how to pay
+  const method = { daf: org.donors_fund_enabled, matbia: org.matbia_enabled, ojc: org.ojc_enabled }[params.get("pay")] && campaign.type === "regular" ? params.get("pay") : null;
   const open = paymentsReady(org) || ((org.donors_fund_enabled || org.matbia_enabled || org.ojc_enabled) && campaign.type === "regular");
   const raised = Number(feed?.raised || 0), goal = Number(campaign.goal_amount || 0);
   const title = campaign.type === "membership" ? "Become a member" : campaign.type === "spin_raffle" ? "Spin to give" : "Complete your gift";
@@ -121,7 +123,7 @@ export function DonatePage() {
                 <h2>Online donations open soon</h2>
                 <p className="muted">{org.name} is finishing setting up its donation page. Please check back shortly.</p>
               </div>
-            ) : <>{combined && !teamRef && <StagePicker combined={combined} campaignId={campaign.id} query={window.location.search} />}<DonateFlow org={org} campaign={campaign} mode="web" resumeSpinId={params.get("spin")} prefill={{ amount: amount > 0 ? amount : null, monthly: params.get("monthly") === "1", tierId: params.get("tier"), sponsorship: params.get("sponsor"), team: team && (!team.campaign_id || team.campaign_id === campaign.id) ? team : null }} /></>}
+            ) : <>{combined && !teamRef && <StagePicker combined={combined} campaignId={campaign.id} query={window.location.search} />}<DonateFlow org={org} campaign={campaign} mode="web" resumeSpinId={params.get("spin")} prefill={{ method, amount: amount > 0 ? amount : null, monthly: params.get("monthly") === "1", tierId: params.get("tier"), sponsorship: params.get("sponsor"), team: team && (!team.campaign_id || team.campaign_id === campaign.id) ? team : null }} /></>}
           </section>
           <aside className="panel checkout-summary">
             {!quiet && (() => {

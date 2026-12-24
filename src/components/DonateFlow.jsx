@@ -64,7 +64,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
   const [count, setCount] = useState(prefill.monthly && !samePage ? "12" : draft?.count || "");
   // Is the amount the donor entered the whole gift ("total") or what they give each time ("each")? They must say.
   const [basis, setBasis] = useState(keepAmount ? draft.basis || null : prefill.monthly ? "each" : null);
-  const [method, setMethod] = useState("card");
+  const [method, setMethod] = useState(prefill.method || "card");
   const [daf, setDaf] = useState({ donor: "", auth: "" });
   const [fund, setFund] = useState({ card: "", exp: "" }); // Matbia or OJC card
   const pickFund = (m) => { if (m !== method) setFund({ card: "", exp: "" }); setMethod(m); };

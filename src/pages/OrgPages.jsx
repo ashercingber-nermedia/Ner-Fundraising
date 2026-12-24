@@ -11,6 +11,7 @@ import { WholeDonors, WholeTotal, useWhole } from "@/components/WholeCampaign";
 import NerBadge from "@/components/NerBadge";
 import { onArchive, useCampaigns, useFeed, useOrg, Spinner } from "@/lib/org";
 import { money } from "@/lib/supabase";
+import { ojcPage } from "@/lib/ojc-page";
 import { levelsOf, sponsorLabel, tileText } from "@/lib/sponsor";
 
 const dedication = (d) =>
@@ -542,12 +543,18 @@ export function SupportPage() {
   const go = useNavigate();
   const [amount, setAmount] = useState("");
   const [error, setError] = useState("");
+  const [ojc, setOjc] = useState(false);
   if (isLoading) return <Spinner />;
-  const give = (e) => {
+  // Ways to pay, straight from this page. The rest (name, card numbers) is on the next page with the choice already made.
+  const ojcLink = ojcPage(org); // OJC gifts taken on OJC's own page, where the donor enters the amount
+  const ways = [["card", "Card"], org.donors_fund_enabled && ["daf", "Donors Fund"], org.matbia_enabled && ["matbia", "Matbia"], org.ojc_enabled && ["ojc", "OJC"], ojcLink && ["ojc_page", "OJC"]].filter(Boolean);
+  const give = (e, way = "card") => {
     e.preventDefault();
+    setOjc(way === "ojc_page");
+    if (way === "ojc_page") return setError("");
     const text = amount.replace(/[$,\s]/g, "");
     if (!/^\d+(\.\d{1,2})?$/.test(text) || Number(text) < 1) return setError("Please enter an amount.");
-    go(`/c/${support.slug}/donate?amount=${Number(text)}`);
+    go(`/c/${support.slug}/donate?amount=${Number(text)}${way === "card" ? "" : `&pay=${way}`}`);
   };
   return (
     <div className="ner support-page">
@@ -558,9 +565,21 @@ export function SupportPage() {
             <div>
               <span aria-hidden="true">$</span>
               <input id="support-amount" type="text" inputMode="decimal" autoComplete="off" placeholder="Amount" value={amount} aria-describedby="support-error" onChange={(e) => { setAmount(e.target.value); setError(""); }} />
-              <button type="submit" className="ner-btn gold">Donate</button>
+              {ways.length === 1 && <button type="submit" className="ner-btn gold">Donate</button>}
             </div>
+            {ways.length > 1 && (
+              <div className="support-ways" role="group" aria-label="Donate by">
+                <span>Donate by</span>
+                {ways.map(([way, label]) => <button key={way} type={way === "card" ? "submit" : "button"} className="ner-btn ghost" onClick={way === "card" ? undefined : (e) => give(e, way)}>{label}</button>)}
+              </div>
+            )}
             <p id="support-error" role="alert">{error}</p>
+            {ojc && (
+              <div className="support-ojc">
+                <p>You’ll give on OJC’s own secure page, made out to <strong>{ojcLink.payee}</strong>. Please write <strong>{org.name}</strong> under “In Honor Of” so we know what your gift is for.</p>
+                <a className="ner-btn gold" href={ojcLink.url} target="_blank" rel="noopener noreferrer">Continue to OJC <ArrowRight size={15} /></a>
+              </div>
+            )}
           </form>
         )}
       </main>

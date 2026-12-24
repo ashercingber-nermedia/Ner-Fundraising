@@ -369,3 +369,8 @@ a.sponsor-tile{text-decoration:none}
 .support-page .ner-btn{min-height:42px;height:42px;padding:0 20px}
 .support-page form>p{min-height:20px;margin-top:8px;font-size:13px;color:#b42318}
 .support-page footer{display:flex;justify-content:flex-end;padding:14px 14px max(14px,env(safe-area-inset-bottom))}
+.support-page .support-ways{flex-wrap:wrap}
+.support-ways>span{width:100%}
+.support-ways span{font-size:13px;color:var(--muted)}
+.support-page form>.support-ojc{display:block;max-width:400px;margin:4px auto 0;font-size:14px;line-height:1.5;color:var(--muted)}
+.support-ojc .ner-btn{margin-top:12px}
