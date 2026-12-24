@@ -3,8 +3,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { queryClientInstance } from "@/lib/query-client";
 import { useEffect } from "react";
-import { OrgProvider, PLATFORM_HOME, Spinner, campaignHost, hostCampaignId, isPlatformHost, joinedHome, orgUrl, useCampaigns, useOrg } from "@/lib/org";
-import CampaignPage, { OrgHome, ProjectorPage } from "@/pages/OrgPages";
+import { OrgProvider, PLATFORM_HOME, archiveSlug, onArchive, Spinner, campaignHost, hostCampaignId, isPlatformHost, joinedHome, orgUrl, useCampaigns, useOrg } from "@/lib/org";
+import CampaignPage, { OrgHome, ProjectorPage, SupportPage } from "@/pages/OrgPages";
 import { AllDonationsPage, CenterMessage, DefaultDonate, DonatePage, KioskPage, TeamLink, LegacyRedirect, LoginPage, ThankYouPage } from "@/pages/PublicPages";
 import { PlatformPage, StartPage } from "@/pages/PlatformPages";
 import SetupRecurring from "@/pages/SetupRecurring";
@@ -40,12 +40,13 @@ function useRightAddress(org) {
   const only = hostCampaignId(org);
   const slug = /^\/c\/([^/]+)/.exec(pathname)?.[1];
   let to = null;
-  if (only && /^\/(admin|login|platform)(\/|$)/.test(pathname)) to = orgUrl(org);
+  if (onArchive) to = org && !org.archive ? orgUrl(org) : null; // not archived (or brought back): the usual address
+  else if (only && /^\/(admin|login|platform)(\/|$)/.test(pathname)) to = orgUrl(org);
   else if (org && !only && !isPlatformHost() && slug) {
     const host = campaignHost(org, campaigns.find((c) => c.slug === slug.toLowerCase())?.id);
     if (host) to = `https://${host}`;
   }
-  const page = to && !only && pathname.toLowerCase().replace(/\/$/, "") === `/c/${slug.toLowerCase()}` ? "/" : pathname;
+  const page = to && !onArchive && !only && pathname.toLowerCase().replace(/\/$/, "") === `/c/${slug.toLowerCase()}` ? "/" : pathname;
   const url = to && to + page + search + hash;
   useEffect(() => { if (url) window.location.replace(url); }, [url]);
   return !url;
@@ -82,11 +83,46 @@ function MainAddress({ children }) {
   return children;
 }
 
+// The archive address: the finished campaign's pages, to look at only
+function ArchiveSite() {
+  const { listed, isLoading } = useCampaigns();
+  const { org } = useOrg();
+  if (isLoading) return <Spinner />;
+  return (
+    <Routes>
+      <Route path="/" element={listed.length > 1 && !org.theme?.combined ? <OrgHome /> : <CampaignPage />} />
+      <Route path="/c/:slug" element={<CampaignPage />} />
+      <Route path="/c/:slug/all" element={<AllDonationsPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+// The main address after archiving: old links open the quiet page. Campaigns that were not archived (kept off the main
+// page) and the "General donations" gift form still work.
+function StillOpen({ children, page = false }) {
+  const { slug } = useParams();
+  const { bySlug, support, isLoading } = useCampaigns();
+  if (isLoading) return <Spinner />;
+  const c = bySlug(slug);
+  return c?.is_active && !(page && c.id === support?.id) ? children : <Navigate to="/" replace />;
+}
+const quiet = (
+  <>
+    <Route path="/" element={<SupportPage />} />
+    <Route path="/c/:slug" element={<StillOpen page><CampaignPage /></StillOpen>} />
+    <Route path="/c/:slug/all" element={<StillOpen page><AllDonationsPage /></StillOpen>} />
+    <Route path="/c/:slug/donate" element={<StillOpen><DonatePage /></StillOpen>} />
+    {["/screen", "/c/:slug/screen", "/team/:ref", "/donate", "/all"].map((p) => <Route key={p} path={p} element={<Navigate to="/" replace />} />)}
+  </>
+);
+
 function Site() {
   const { org, isAdmin } = useOrg();
   const here = useRightAddress(org);
   if (org === undefined || !here) return <Spinner />;
   if (!org) {
+    if (onArchive) return <Message title="Nothing is archived here" />;
     if (isPlatformHost()) return <PlatformSite />;
     return (
       <Message title="No fundraising site here yet">
@@ -101,8 +137,10 @@ function Site() {
     return <Message title={`${org.name}`}>This fundraising site is being set up. Please check back soon.</Message>;
   }
   const classic = org.theme?.layout === "classic";
+  if (onArchive) return <ArchiveSite />;
   return (
     <Routes>
+      {org.archive && !hostCampaignId(org) ? quiet : <>
       <Route path="/" element={<MainAddress>{hostCampaignId(org) ? <CampaignPage /> : classic ? <ClassicHome /> : <OrgHome />}</MainAddress>} />
       <Route path="/screen" element={classic && !hostCampaignId(org) ? <ClassicHome /> : <ProjectorPage />} />
       <Route path="/c/:slug" element={<MainAddress><SharedLink><CampaignPage /></SharedLink></MainAddress>} />
@@ -112,6 +150,7 @@ function Site() {
       <Route path="/donate" element={<DefaultDonate />} />
       <Route path="/c/:slug/all" element={<AllDonationsPage />} />
       <Route path="/all" element={<AllDonationsPage />} />
+      </>}
       <Route path="/thank-you" element={<ThankYouPage />} />
       <Route path="/setup-recurring" element={<SetupRecurring />} />
       <Route path="/kiosk" element={<KioskPage />} />
@@ -137,7 +176,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClientInstance}>
       <OrgProvider>
-        <BrowserRouter>
+        <BrowserRouter basename={archiveSlug ? `/${window.location.pathname.split("/")[1]}` : undefined}>
           <Site />
         </BrowserRouter>
         <Toaster position="top-center" richColors />

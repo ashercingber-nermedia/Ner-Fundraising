@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { teamRef } from "@/lib/team";
 import Story from "@/components/Story";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { QRCodeSVG } from "qrcode.react";
 import { ArrowLeft, ArrowRight, HandHeart, Link2, Maximize, Minimize, Receipt, ShieldCheck, Trophy } from "lucide-react";
@@ -9,7 +9,7 @@ import SiteLayout, { OrgMark, Progress, shortAddress, stockImage, typeTag } from
 import CombinedTotal, { useCombined } from "@/components/CombinedTotal";
 import { WholeDonors, WholeTotal, useWhole } from "@/components/WholeCampaign";
 import NerBadge from "@/components/NerBadge";
-import { useCampaigns, useFeed, useOrg, Spinner } from "@/lib/org";
+import { onArchive, useCampaigns, useFeed, useOrg, Spinner } from "@/lib/org";
 import { money } from "@/lib/supabase";
 import { levelsOf, sponsorLabel, tileText } from "@/lib/sponsor";
 
@@ -81,7 +81,7 @@ export function OrgHome() {
               </>
             )}
             <div className="hero-actions">
-              {defaultCampaign && <Link to={`/c/${defaultCampaign.slug}/donate`} className="ner-btn gold">{actionLabel(defaultCampaign)} <ArrowRight size={17} /></Link>}
+              {defaultCampaign && !onArchive && <Link to={`/c/${defaultCampaign.slug}/donate`} className="ner-btn gold">{actionLabel(defaultCampaign)} <ArrowRight size={17} /></Link>}
               {(combined ? cards.length > 0 : active.length > 1) && <a href="#campaigns" className="ner-btn ghost">All campaigns</a>}
             </div>
           </div>
@@ -127,13 +127,13 @@ function CampaignCard({ c, i }) {
   const count = c.type === "membership" ? `${feed?.members_paid || 0} members paid` : c.type === "spin_raffle" ? `${feed?.tickets_sold?.length || 0} of ${c.ticket_count || 0} tickets` : !feed ? "" : `${feed.donors || 0} donation${feed.donors === 1 ? "" : "s"}`;
   return (
     <Link to={`/c/${c.slug}`} className="campaign-card">
-      <div className="card-image"><img src={stockImage(c, i, org)} alt="" /><span>{typeTag[c.type]?.toUpperCase()}</span>{c.is_closed && <CompletedStamp small />}</div>
+      <div className="card-image"><img src={stockImage(c, i, org)} alt="" /><span>{typeTag[c.type]?.toUpperCase()}</span>{c.is_closed && !c.archived && <CompletedStamp small />}</div>
       <div className="card-body">
         <h3>{c.name}</h3>
         <p>{c.headline || c.description || ""}</p>
         <div className="goal-line"><strong>{feed ? money(raised) : "—"}</strong>{goal > 0 && <small>of {money(goal)}</small>}</div>
         {goal > 0 && <Progress raised={raised} goal={goal} />}
-        <div className="card-end"><span>{count}</span><span>{c.is_closed ? "Completed" : <>View campaign <ArrowRight size={15} /></>}</span></div>
+        <div className="card-end"><span>{count}</span><span>{c.is_closed && !c.archived ? "Completed" : <>View campaign <ArrowRight size={15} /></>}</span></div>
       </div>
     </Link>
   );
@@ -176,7 +176,7 @@ export default function CampaignPage() {
   return (
     <SiteLayout campaign={c}>
       <div className="wrap screen">
-        {many && <a href="/#campaigns" className="back-link"><ArrowLeft size={16} /> All campaigns</a>}
+        {many && <Link to="/#campaigns" className="back-link"><ArrowLeft size={16} /> All campaigns</Link>}
         {isSpin && c.raffle_winner && (
           <div className="winner"><Trophy size={34} /><div><div className="eyebrow">Raffle winner</div><strong>{c.raffle_winner.display_name}</strong></div></div>
         )}
@@ -191,7 +191,7 @@ export default function CampaignPage() {
                 {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
                 {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
               </>}
-              {closed && <CompletedStamp />}
+              {closed && !c.archived && <CompletedStamp />}
               {combined ? <><CombinedTotal combined={combined} className="on-dark" />{combined.open.length > 0 && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : <>
               <div className="impact-number">{feed ? money(raised) : "—"}</div>
               <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
@@ -218,7 +218,7 @@ export default function CampaignPage() {
             <div className="detail-col">
             <section className="panel teams-panel side-teams">
               <div className="eyebrow">Fundraising teams</div>
-              <h2>Give through a team</h2>
+              <h2>{c.archived ? "Teams" : "Give through a team"}</h2>
               <div className="team-grid">
                 {feed.teams.map((t) => (
                   <div className="team-card" key={t.id}>
@@ -233,7 +233,7 @@ export default function CampaignPage() {
                 ))}
               </div>
             </section>
-            {closed ? <ClosedPanel c={c} defaultCampaign={defaultCampaign} /> : (
+            {c.archived ? null : closed ? <ClosedPanel c={c} defaultCampaign={defaultCampaign} /> : (
             <section className="panel donate-panel">
               <div className="eyebrow"><HandHeart size={15} /> {isMember ? "Membership" : isSpin ? "Spin raffle" : "Give to this campaign"}</div>
               {isMember ? (
@@ -297,7 +297,7 @@ export default function CampaignPage() {
               )}
             </section>
             )}
-            <section className="panel share-panel">
+            {!c.archived && <section className="panel share-panel">
               <div className="eyebrow">Spread the word</div>
               <h2>Share this campaign</h2>
               <p className="muted">Scan to open this page on a phone.</p>
@@ -306,7 +306,7 @@ export default function CampaignPage() {
                 <Link2 size={16} /> Copy campaign link
               </button>
               <div className="muted" role="status">{copied}</div>
-            </section>
+            </section>}
             </div>
           </div>
         ) : (
@@ -318,7 +318,7 @@ export default function CampaignPage() {
               {(c.headline || c.description) && <p>{c.headline || c.description}</p>}
               {c.headline && c.description && <p style={{ marginTop: -10 }}>{c.description}</p>}
             </>}
-            {closed && <CompletedStamp />}
+            {closed && !c.archived && <CompletedStamp />}
             {whole ? <><WholeTotal whole={whole} />{!closed && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : combined ? <><CombinedTotal combined={combined} className="on-dark" />{combined.open.length > 0 && <Link to={donateUrl} className="ner-btn combined-donate">Donate now <ArrowRight size={17} /></Link>}</> : <>
             <div className="impact-number">{feed ? money(raised) : "—"}</div>
             <div className="impact-goal">{goal > 0 ? <>raised of <strong>{money(goal)}</strong> goal</> : "raised so far"}</div>
@@ -328,7 +328,7 @@ export default function CampaignPage() {
             {c.tag_labels?.length > 0 && <div className="raffle-facts" style={{ gridTemplateColumns: `repeat(${Math.min(c.tag_labels.length, 4)},minmax(0,1fr))` }}>{c.tag_labels.map((t) => <div key={t} style={{ background: "#ffffff14", borderColor: "#ffffff33", color: "#fff" }}><small style={{ color: "#f3e8d2", fontSize: 12, fontWeight: 700 }}>{t}</small></div>)}</div>}
           </section>
           <div className={whole ? "detail-col" : "same-grid"}>
-          {closed ? <ClosedPanel c={c} defaultCampaign={defaultCampaign} /> : (
+          {c.archived ? null : closed ? <ClosedPanel c={c} defaultCampaign={defaultCampaign} /> : (
           <section className="panel donate-panel">
             <div className="eyebrow"><HandHeart size={15} /> {isMember ? "Membership" : isSpin ? "Spin raffle" : "Give to this campaign"}</div>
             {isMember ? (
@@ -409,7 +409,7 @@ export default function CampaignPage() {
           </section>
           )}
           </div>
-          <section className="panel share-panel">
+          {!c.archived && <section className="panel share-panel">
             <div className="eyebrow">Spread the word</div>
             <h2>Share this campaign</h2>
             <p className="muted">Scan to open this page on a phone.</p>
@@ -418,7 +418,7 @@ export default function CampaignPage() {
               <Link2 size={16} /> Copy campaign link
             </button>
             <div className="muted" role="status">{copied}</div>
-          </section>
+          </section>}
           </div>
         )}
 
@@ -534,3 +534,37 @@ export function ProjectorPage() {
 }
 
 export { OrgMark };
+
+// ───────────── After archiving: the main address is one quiet line to give ─────────────
+export function SupportPage() {
+  const { org } = useOrg();
+  const { support, isLoading } = useCampaigns();
+  const go = useNavigate();
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState("");
+  if (isLoading) return <Spinner />;
+  const give = (e) => {
+    e.preventDefault();
+    const text = amount.replace(/[$,\s]/g, "");
+    if (!/^\d+(\.\d{1,2})?$/.test(text) || Number(text) < 1) return setError("Please enter an amount.");
+    go(`/c/${support.slug}/donate?amount=${Number(text)}`);
+  };
+  return (
+    <div className="ner support-page">
+      <main>
+        {support && (
+          <form onSubmit={give} noValidate>
+            <label htmlFor="support-amount">Yes, I would like to support {org.name}</label>
+            <div>
+              <span aria-hidden="true">$</span>
+              <input id="support-amount" type="text" inputMode="decimal" autoComplete="off" placeholder="Amount" value={amount} aria-describedby="support-error" onChange={(e) => { setAmount(e.target.value); setError(""); }} />
+              <button type="submit" className="ner-btn gold">Donate</button>
+            </div>
+            <p id="support-error" role="alert">{error}</p>
+          </form>
+        )}
+      </main>
+      <footer><NerBadge name="Ner Media Group" /></footer>
+    </div>
+  );
+}

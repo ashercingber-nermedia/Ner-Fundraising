@@ -25,6 +25,9 @@ export function useCombined(campaignId = null) {
   return { title: setup.title, stages, open: stages.filter((s) => !s.c.is_closed), page, donations, ready: !!a.data && !!b.data, raised: sum("raised"), goal: sum("goal"), donors: sum("donors") };
 }
 
+// Closed by hand counts as complete; an archived campaign keeps showing its real numbers
+const finished = (c) => c.is_closed && !c.archived;
+
 export default function CombinedTotal({ combined, className = "" }) {
   const { stages, ready, raised, goal, donors } = combined;
   if (!ready) return <div className={`combined ${className}`} aria-busy="true"><div className="combined-number">—</div></div>;
@@ -36,15 +39,15 @@ export default function CombinedTotal({ combined, className = "" }) {
       <div className="combined-goal">raised of <strong>{money(goal)}</strong> · <strong>{percent}% done</strong></div>
       <div className="combined-bar" role="progressbar" aria-label="Total raised" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(percent, 100)}>
         {stages.map((s) => {
-          const done = s.c.is_closed || s.raised >= s.goal;
+          const done = finished(s.c) || s.raised >= s.goal;
           return <div key={s.c.id} className={done ? "done" : ""} style={{ flexGrow: s.goal }}><i style={{ width: `${Math.min((s.raised / s.goal) * 100, 100)}%` }} />{done && <span><Check aria-hidden="true" /> Completed</span>}</div>;
         })}
       </div>
       <div className="combined-stages">
         {stages.map((s) => (
           <div key={s.c.id} style={{ flexGrow: s.goal }}>
-            <b>{s.label} · {s.c.is_closed ? 100 : Math.floor((s.raised / s.goal) * 100)}%</b>
-            <span>{s.c.is_closed ? money(s.raised) : <>{money(s.raised)} of {money(s.goal)}</>}</span>
+            <b>{s.label} · {finished(s.c) ? 100 : Math.floor((s.raised / s.goal) * 100)}%</b>
+            <span>{finished(s.c) ? money(s.raised) : <>{money(s.raised)} of {money(s.goal)}</>}</span>
           </div>
         ))}
       </div>

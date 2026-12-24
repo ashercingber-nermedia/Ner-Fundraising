@@ -23,6 +23,12 @@ export function isPlatformHost(host = window.location.hostname) {
   return host === `give.${PLATFORM_DOMAIN}` || host.endsWith(".workers.dev") || host === "localhost" || host === "127.0.0.1";
 }
 
+// Finished campaigns live at archive.nermediagroup.com/<organization's slug> (organizations.archive, set by archive_campaign)
+export const ARCHIVE_HOST = `archive.${PLATFORM_DOMAIN}`;
+export const onArchive = window.location.hostname.toLowerCase() === ARCHIVE_HOST;
+export const archiveSlug = onArchive ? (window.location.pathname.split("/")[1] || "").toLowerCase() : "";
+export const archiveUrl = (org) => `https://${ARCHIVE_HOST}/${org.slug}`;
+
 // An address that belongs to one campaign only (organizations.campaign_hosts), e.g. kerenzichronatarachicago.nermediagroup.com
 export const hostCampaignId = (org, host = window.location.hostname.toLowerCase()) => org?.campaign_hosts?.[host] || null;
 export const campaignHost = (org, id) => Object.entries(org?.campaign_hosts || {}).find(([, c]) => c === id)?.[0] || null;
@@ -39,6 +45,7 @@ const bySlug = async (slug) => {
 async function resolveOrg() {
   const host = window.location.hostname.toLowerCase();
   const fromUrl = new URLSearchParams(window.location.search).get("org");
+  if (onArchive) return archiveSlug ? await bySlug(archiveSlug) : null;
   if (isPlatformHost(host)) {
     if (fromUrl) sessionStorage.setItem("org_slug", fromUrl);
     const slug = fromUrl || sessionStorage.getItem("org_slug");
@@ -132,13 +139,21 @@ export function useCampaigns() {
   });
   // On a campaign's own address, the other campaigns don't exist (even if this one is closed).
   const only = hostCampaignId(org);
-  const campaigns = (q.data || []).filter((c) => !only || c.id === only);
-  const listed = campaigns.filter((c) => c.is_active && (only || !c.is_unlisted)); // what the public main page offers
+  // After archiving: the archive address has only the finished campaigns (giving off), and the main address has the rest,
+  // where gifts go to the quiet "General donations" campaign. The admin pages keep seeing everything.
+  const archived = org?.archive?.campaigns || [];
+  const admin = /^\/admin(\/|$)/.test(window.location.pathname);
+  const campaigns = (q.data || [])
+    .filter((c) => (onArchive ? archived.includes(c.id) : (!only || c.id === only) && (admin || !archived.includes(c.id))))
+    .map((c) => (onArchive ? { ...c, is_closed: true, archived: true } : c));
+  const support = !onArchive && !only && archived.length ? campaigns.find((c) => c.id === org.archive.support) : null;
+  const listed = support ? [support] : campaigns.filter((c) => c.is_active && (only || !c.is_unlisted)); // what the public main page offers
   return {
     ...q,
     everyone: q.data || [],
     campaigns,
     listed,
+    support: support || null,
     onOwnAddress: !!only,
     // The main campaign; a completed campaign (goal reached, giving off) is never the one the Donate buttons go to
     defaultCampaign: listed.find((c) => c.is_default && !c.is_closed) || listed.find((c) => !c.is_closed) || listed[0] || null,

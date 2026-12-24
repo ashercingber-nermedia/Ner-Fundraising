@@ -77,8 +77,9 @@ export function DonatePage() {
   const { slug } = useParams();
   const [params] = useSearchParams();
   const { org } = useOrg();
-  const { bySlug, isLoading } = useCampaigns();
+  const { bySlug, isLoading, support } = useCampaigns();
   const campaign = bySlug(slug);
+  const quiet = !!support && campaign?.id === support.id; // gifts after the campaign was archived: no totals
   const { data: feed } = useFeed(campaign?.id, 30000);
   // ?team= is a team id (or a team's id from the old site, for links that were already shared)
   const teamRef = params.get("team");
@@ -97,7 +98,7 @@ export function DonatePage() {
   return (
     <SiteLayout nav={false} campaign={campaign}>
       <div className="wrap screen">
-        <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> Back to {combined?.title || campaign.name}</Link>
+        <Link to={`/c/${campaign.slug}`} className="back-link"><ArrowLeft size={16} /> {quiet ? "Back" : <>Back to {combined?.title || campaign.name}</>}</Link>
         {campaign.type === "regular"
           ? (
             (org.theme?.hero_title || org.theme?.story_pages) && org.about_text ? (
@@ -123,7 +124,7 @@ export function DonatePage() {
             ) : <>{combined && !teamRef && <StagePicker combined={combined} campaignId={campaign.id} query={window.location.search} />}<DonateFlow org={org} campaign={campaign} mode="web" resumeSpinId={params.get("spin")} prefill={{ amount: amount > 0 ? amount : null, monthly: params.get("monthly") === "1", tierId: params.get("tier"), sponsorship: params.get("sponsor"), team: team && (!team.campaign_id || team.campaign_id === campaign.id) ? team : null }} /></>}
           </section>
           <aside className="panel checkout-summary">
-            {(() => {
+            {!quiet && (() => {
               // Giving through a team: show the team's own total (and its goal, if it has one)
               const ft = team && (!team.campaign_id || team.campaign_id === campaign.id) ? (feed?.teams || []).find((x) => x.id === team.id) : null;
               const r = ft ? Number(ft.raised || 0) : raised, g = ft ? Number(ft.goal || 0) : goal;

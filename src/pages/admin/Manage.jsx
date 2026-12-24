@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { campaignHost, useOrg, useCampaigns } from "@/lib/org";
+import { archiveUrl, campaignHost, orgUrl, useOrg, useCampaigns } from "@/lib/org";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, money, supabase, uploadAsset } from "@/lib/supabase";
 import { selectCls, useDonations } from "@/pages/admin/Admin";
 import { perPayment, sponsorKey } from "@/lib/sponsor";
@@ -298,7 +299,7 @@ export function Members() {
 
 // ───────────── Settings ─────────────
 export function Settings() {
-  const { org, reloadOrg, session } = useOrg();
+  const { org, reloadOrg, session, isPlatformAdmin } = useOrg();
   const qc = useQueryClient();
   const [o, setO] = useState({ name: org.name, legal_name: org.legal_name || "", address: org.address || "", tax_id: org.tax_id || "", receipt_prefix: org.receipt_prefix, about_text: org.about_text || "", logo_url: org.logo_url || "", theme: org.theme || {} });
   const { data: pay, refetch: refetchPay } = useQuery({ queryKey: ["payment_status", org.id], queryFn: () => api("payment_status", { org_id: org.id }) });
@@ -411,7 +412,51 @@ export function Settings() {
           {kioskUrl && <div className="flex gap-2"><Input readOnly value={kioskUrl} /><Button size="icon" variant="outline" onClick={() => { navigator.clipboard?.writeText(kioskUrl); toast.success("Copied"); }}><Copy className="w-4 h-4" /></Button></div>}
         </div>
       </CardContent></Card>
+
+      {isPlatformAdmin && <ArchiveCard org={org} onChange={() => { reloadOrg(); qc.invalidateQueries({ queryKey: ["campaigns"] }); }} />}
     </div>
+  );
+}
+
+// Archive the campaign (or bring it back). Shown to the site owner only; the database checks the owner and the PIN itself.
+function ArchiveCard({ org, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const done = org.archive;
+  const show = (v) => { setOpen(v); setPin(""); setError(""); };
+  const go = async (e) => {
+    e.preventDefault();
+    if (!pin) return setError("Enter your PIN.");
+    setBusy(true); setError("");
+    const { data, error: failed } = await supabase.rpc(done ? "unarchive_campaign" : "archive_campaign", { p_org: org.id, p_pin: pin });
+    setBusy(false); setPin("");
+    if (failed || !data?.ok) return setError(data?.error || "That didn't work. Please try again.");
+    show(false); toast.success(done ? "The campaign is back up" : "Campaign archived"); onChange();
+  };
+  return (
+    <Card className="border-red-200 lg:col-span-2"><CardContent className="p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="text-sm text-gray-600 min-w-0">
+        <p className="text-lg font-semibold text-brand">{done ? "This campaign is archived" : "Archive campaign"}</p>
+        {done ? <p className="break-all">Archived page: <a className="underline" href={archiveUrl(org)} target="_blank" rel="noopener">{archiveUrl(org).slice(8)}</a><br />Small donation page: <a className="underline" href={orgUrl(org)} target="_blank" rel="noopener">{orgUrl(org).slice(8)}</a></p>
+          : <p>Moves the campaign to {archiveUrl(org).slice(8)} and puts up the small donation page. Campaigns kept off the main page stay up.</p>}
+      </div>
+      <Button variant={done ? "outline" : "destructive"} onClick={() => show(true)}>{done ? "Bring it back" : "Archive campaign"}</Button>
+      <Dialog open={open} onOpenChange={show}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>{done ? "Bring this campaign back?" : "Archive this campaign?"}</DialogTitle><DialogDescription>Enter your PIN to continue.</DialogDescription></DialogHeader>
+          <form onSubmit={go} className="space-y-3">
+            <Input type="password" inputMode="numeric" autoComplete="off" name="archive-pin" aria-label="PIN" autoFocus className="text-center text-xl tracking-[0.5em]" value={pin} onChange={(e) => { setPin(e.target.value); setError(""); }} />
+            <p role="alert" className="text-sm text-red-600 min-h-5">{error}</p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => show(false)}>Cancel</Button>
+              <Button type="submit" variant={done ? "default" : "destructive"} disabled={busy}>{busy ? "Working…" : done ? "Bring back" : "Archive"}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </CardContent></Card>
   );
 }
 

@@ -22,7 +22,7 @@ export function NerLogoFull({ height = 40 }) {
 }
 
 // "Set up by Ner Media" link shown on every organization's public pages (bottom-left).
-export default function NerBadge({ fixed = false, dark = false, className = "", style }) {
+export default function NerBadge({ fixed = false, dark = false, className = "", style, name = "Ner Media" }) {
   return (
     <a
       href={NER_MEDIA_SITE}
@@ -33,7 +33,7 @@ export default function NerBadge({ fixed = false, dark = false, className = "", 
       style={fixed ? { position: "fixed", left: 12, bottom: 12, zIndex: 40, ...style } : style}
     >
       <NerLogo size={15} dark={dark} />
-      <span>Set up by <strong>Ner Media</strong></span>
+      <span>Set up by <strong>{name}</strong></span>
     </a>
   );
 }
