@@ -31,6 +31,8 @@ const PLAN_IDLE_MS = 90000; // kiosk: a raffle plan left untouched this long is 
 export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resumeSpinId, prefill = {}, onDone }) {
   const kiosk = mode === "kiosk";
   const type = campaign.type;
+  // The card reader page asks for a phone number, except on Keren Zichron Atara, where it is optional.
+  const phoneRequired = kiosk && !(type === "regular" && org.slug === "kerenzichronatara");
   const tickets = Number(campaign.ticket_count) || 0;
   const tiers = (campaign.membership_tiers || []).filter((t) => t.is_active);
   const quick = campaign.quick_amounts || [];
@@ -372,7 +374,7 @@ export default function DonateFlow({ org, campaign, mode = "web", kioskKey, resu
             <label className="check-label" style={{ marginTop: 0 }}><input type="checkbox" checked={f.is_anonymous} onChange={(e) => set("is_anonymous", e.target.checked)} /> Make my donation anonymous</label>
           )}
           <div className="field-grid">
-            <label className="field">Phone{type === "spin_raffle" ? " (to reach the winner)" : ""}<input type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="(555) 123-4567" required={kiosk} /></label>
+            <label className="field">Phone{type === "spin_raffle" ? " (to reach the winner)" : kiosk && !phoneRequired ? " (optional)" : ""}<input type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="(555) 123-4567" required={phoneRequired} /></label>
             <label className="field">Email{kiosk ? " (for your receipt)" : ""}<input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} placeholder="your@email.com" /></label>
           </div>
 
