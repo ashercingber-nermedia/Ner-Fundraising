@@ -1,12 +1,24 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ArrowRight, Loader2 } from "lucide-react";
 import QuietPage from "@/components/QuietPage";
 import { Spinner, useCampaigns, useOrg } from "@/lib/org";
 import { ojcPage } from "@/lib/ojc-page";
-import { api, money } from "@/lib/supabase";
+import { api, money, supabase } from "@/lib/supabase";
+import { findTeam } from "@/pages/PublicPages";
 
 // After archiving, the main address is this one small page: amount, name, how to pay. There is no second form.
+// Arriving from a team's link (/?team=...) looks the same; the gift is just saved with the team's name.
+async function creditTeam(orgId, ref, donationId) {
+  try {
+    const team = await findTeam(orgId, ref);
+    if (team) await supabase.rpc("credit_team", { p_donation: donationId, p_team: team.id });
+  } catch (e) { console.error("[credit_team]", e); }
+}
+const atMost = (ms, job) => Promise.race([job, new Promise((done) => setTimeout(done, ms))]);
+
 export default function SupportPage() {
+  const teamRef = useSearchParams()[0].get("team");
   const { org } = useOrg();
   const { support, isLoading } = useCampaigns();
   const [f, setF] = useState({ amount: "", name: "", email: "", card: "", code: "" });
@@ -41,9 +53,10 @@ export default function SupportPage() {
     setBusy(true); setError("");
     try {
       const d = await api("start_donation", { campaign_id: support.id, donor_name: f.name, email: f.email.trim(), amount, frequency: "one_time" });
+      if (teamRef) await atMost(4000, creditTeam(org.id, teamRef, d.donation_id)); // never holds up or stops the gift
       const thanks = `${window.location.origin}/thank-you?c=${support.slug}`;
       if (way === "card") {
-        const r = await api("pay", { donation_id: d.donation_id, method: "card", success_url: thanks, cancel_url: `${window.location.origin}/` });
+        const r = await api("pay", { donation_id: d.donation_id, method: "card", success_url: thanks, cancel_url: `${window.location.origin}/${teamRef ? `?team=${encodeURIComponent(teamRef)}` : ""}` });
         window.location.href = r.url;
       } else {
         await api("pay", { donation_id: d.donation_id, method: way, ...(fund ? { fund_card: f.card, fund_exp: f.code } : { daf_donor: f.card, daf_authorization: f.code }) }, fund ? "funds" : "api");

@@ -99,6 +99,13 @@ function ArchiveSite() {
   );
 }
 
+function ToSmallPage() {
+  const { ref } = useParams();
+  const { search } = useLocation();
+  const team = ref || new URLSearchParams(search).get("team"); // a team's link keeps its team
+  return <Navigate to={team ? `/?team=${encodeURIComponent(team)}` : "/"} replace />;
+}
+
 // The main address after archiving: old links open the one small page. Campaigns that were not archived
 // (kept off the main page) still work.
 function StillOpen({ children }) {
@@ -106,7 +113,7 @@ function StillOpen({ children }) {
   const { bySlug, support, isLoading } = useCampaigns();
   if (isLoading) return <Spinner />;
   const c = bySlug(slug);
-  return c?.is_active && c.id !== support?.id ? children : <Navigate to="/" replace />;
+  return c?.is_active && c.id !== support?.id ? children : <ToSmallPage />;
 }
 const quiet = (
   <>
@@ -114,7 +121,7 @@ const quiet = (
     <Route path="/c/:slug" element={<StillOpen><CampaignPage /></StillOpen>} />
     <Route path="/c/:slug/all" element={<StillOpen><AllDonationsPage /></StillOpen>} />
     <Route path="/c/:slug/donate" element={<StillOpen><DonatePage /></StillOpen>} />
-    {["/screen", "/c/:slug/screen", "/team/:ref", "/donate", "/all"].map((p) => <Route key={p} path={p} element={<Navigate to="/" replace />} />)}
+    {["/screen", "/c/:slug/screen", "/team/:ref", "/donate", "/all"].map((p) => <Route key={p} path={p} element={<ToSmallPage />} />)}
   </>
 );
 

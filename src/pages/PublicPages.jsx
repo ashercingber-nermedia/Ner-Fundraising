@@ -18,7 +18,7 @@ import { sponsorLabel } from "@/lib/sponsor";
 import { useQuery } from "@tanstack/react-query";
 
 // A team by its id, its name ("brain-builders") or its id from the old site.
-async function findTeam(orgId, ref) {
+export async function findTeam(orgId, ref) {
   const q = supabase.from("teams").select("id, name, photo_url, campaign_id, legacy_id").eq("org_id", orgId).eq("is_active", true);
   if (/^[0-9a-f-]{36}$/i.test(ref)) { const { data } = await q.eq("id", ref).maybeSingle(); return data || null; }
   const { data: all } = await q;

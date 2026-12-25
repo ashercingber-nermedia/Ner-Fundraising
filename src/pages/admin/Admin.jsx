@@ -378,7 +378,7 @@ export function Donations() {
                       <label className="block text-xs text-gray-600">Team
                         <select className={selectCls + " w-full mt-1 h-8 bg-white"} value={edit.team} onChange={(e) => setEdit({ ...edit, team: e.target.value })}>
                           <option value="">No team</option>
-                          {teams.filter((t) => (t.is_active || t.id === edit.team) && (!t.campaign_id || t.campaign_id === edit.campaign)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                          {teams.filter((t) => (t.is_active || t.id === edit.team) && (!t.campaign_id || t.campaign_id === edit.campaign || t.id === edit.team || edit.campaign === org.archive?.support)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                         </select>
                       </label>
                       <div className="flex gap-2"><Button size="sm" onClick={saveEdit}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(null)}>Cancel</Button></div>
