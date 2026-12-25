@@ -223,7 +223,7 @@ button:focus-visible {
 .ner .impact-panel a.ner-btn.combined-donate{margin-top:20px;width:100%;background:#fff;border-color:#fff;color:var(--ink)!important}
 .impact-panel h1+.story-wrap{margin-top:12px}
 /* One part of the whole effort (WholeCampaign.jsx) */
-.whole .part-0{--fill:#e3bf7a}.whole .part-1{--fill:#c98f4a}.whole .part-2{--fill:#8db9e2}
+.whole .part-0{--fill:#e3bf7a}.whole .part-1{--fill:#c98f4a}.whole .part-2{--fill:#8db9e2}.whole .part-extra{--fill:#a9c9a4}
 .whole-parts{display:grid;margin-top:14px}
 .whole-parts>div{display:grid;grid-template-columns:14px 1fr auto;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #ffffff26}
 .whole-parts i{width:14px;height:14px;border-radius:4px;background:var(--fill)}
