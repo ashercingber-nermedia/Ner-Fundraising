@@ -66,6 +66,23 @@ for (const org of ORGS) {
     }
   }
 }
+// Lasting links, on the practice site: its campaign was renamed from "general" and its team from "Practice Team".
+if (ORGS.includes("nerpractice")) {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const checks = [
+    ["old campaign address goes to the new one", "/c/general", async () => (await page.url()).includes("/c/general-renamed")],
+    ["old team name still finds the team", "/team/practice-team", async () => !/no longer part of this campaign/i.test(await page.locator("body").innerText())],
+  ];
+  for (const [what, path, ok] of checks) {
+    try {
+      await page.goto(url("nerpractice", path), { waitUntil: "networkidle", timeout: 30000 });
+      await page.waitForTimeout(1500);
+      if (await ok()) console.log(`ok   ${what}`); else { failed++; console.log(`FAIL ${what} (${page.url()})`); }
+    } catch (e) { failed++; console.log(`FAIL ${what}: ${e.message.split("\n")[0]}`); }
+  }
+  await ctx.close();
+}
 await browser.close();
 console.log(failed ? `${failed} page(s) failed` : "All pages ok");
 process.exit(failed ? 1 : 0);
