@@ -19,13 +19,16 @@ const env = Object.fromEntries(readFileSync(new URL("../.env", import.meta.url),
   .filter((l) => /^VITE_\w+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]));
 async function mainCampaign(org) {
   const h = { apikey: env.VITE_SUPABASE_KEY, Authorization: `Bearer ${env.VITE_SUPABASE_KEY}` };
-  const o = await (await fetch(`${env.VITE_SUPABASE_URL}/rest/v1/organizations?slug=eq.${org}&select=id`, { headers: h })).json();
+  const o = await (await fetch(`${env.VITE_SUPABASE_URL}/rest/v1/organizations?slug=eq.${org}&select=id,domains`, { headers: h })).json();
   if (!o[0]) return null;
+  if (o[0].domains?.length) hosts[org] = o[0].domains[0];
   const c = await (await fetch(`${env.VITE_SUPABASE_URL}/rest/v1/campaigns?org_id=eq.${o[0].id}&is_default=eq.true&select=slug`, { headers: h })).json();
   return c[0]?.slug || null;
 }
+// Live: the organization's own address when it has one (e.g. phkollel.nermediagroup.com), else <slug>.nermediagroup.com
+const hosts = {};
 const url = (org, path) => mode === "live"
-  ? `https://${org}.nermediagroup.com${path}`
+  ? `https://${hosts[org] || `${org}.nermediagroup.com`}${path}`
   : `http://localhost:${port}${path}${path.includes("?") ? "&" : "?"}org=${org}`;
 
 const browser = await chromium.launch({
