@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { orgUrl, useCampaigns, useOrg, isPlatformHost } from "@/lib/org";
 import { api, supabase, uploadAsset } from "@/lib/supabase";
+import { isUpgraded } from "@/components/Upgrade";
 
 export const paymentsReady = (org) => !!(org.stripe_charges_enabled || org.stripe_own_keys);
 
@@ -206,7 +207,7 @@ export default function Setup() {
               <Button variant="outline" size="icon" onClick={() => { navigator.clipboard?.writeText(site); toast.success("Copied"); }}><Copy className="w-4 h-4" /></Button></div>
             <div className="flex gap-2 flex-wrap">
               <a href={site} target="_blank" rel="noreferrer"><Button variant="outline"><ExternalLink className="w-4 h-4 mr-1" />Open my site</Button></a>
-              <Link to="/admin/poster"><Button variant="outline">Make a poster</Button></Link>
+              {isUpgraded(org) && <Link to="/admin/poster"><Button variant="outline">Make a poster</Button></Link>}
               <Link to="/admin"><Button className="bg-brand hover:bg-brand/90">Go to dashboard</Button></Link>
             </div>
           </div>

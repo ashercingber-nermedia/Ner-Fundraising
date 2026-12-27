@@ -174,7 +174,7 @@ function Site() {
         <Route path="members" element={<Members />} />
         <Route path="texts" element={<Upgraded feature="Group texts"><Texts /></Upgraded>} />
         <Route path="settings" element={<Settings />} />
-        <Route path="poster" element={<CreatePoster />} />
+        <Route path="poster" element={<Upgraded feature="Posters"><CreatePoster /></Upgraded>} />
       </Route>
       <Route path="*" element={<LegacyRedirect />} />
     </Routes>

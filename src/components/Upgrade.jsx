@@ -12,7 +12,7 @@ export function UpgradeNote({ feature }) {
       <div className="text-brand">
         <p className="font-semibold">{feature} come with the upgraded version.</p>
         <p className="text-sm text-brand/75 mt-1">
-          $200 for a campaign under $50,000, or $500 for a larger campaign. Call Ner Media at{" "}
+          The upgrade is $25 a day while it's on. Call Ner Media at{" "}
           <a href={`tel:+1${UPGRADE_PHONE.replace(/-/g, "")}`} className="underline font-medium">{UPGRADE_PHONE}</a> to upgrade.
         </p>
       </div>
