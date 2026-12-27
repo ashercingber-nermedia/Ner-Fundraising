@@ -33,7 +33,7 @@ export function Campaigns() {
     if (!c.name.trim()) return toast.error("Give the campaign a name.");
     setSaving(true);
     try {
-      const { id, membership_tiers, created_at, org_id, raffle_winner, legacy_names, legacy_pages, ...rest } = c;
+      const { id, membership_tiers, created_at, org_id, raffle_winner, legacy_names, legacy_pages, old_slugs, ...rest } = c;
       const row = {
         ...rest, slug: slugify(c.slug || c.name), goal_amount: Number(c.goal_amount) || 0,
         quick_amounts: c.quick_amounts.map(Number).filter((n) => n > 0),

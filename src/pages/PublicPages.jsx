@@ -17,13 +17,14 @@ import { api, money, supabase } from "@/lib/supabase";
 import { sponsorLabel } from "@/lib/sponsor";
 import { useQuery } from "@tanstack/react-query";
 
-// A team by its id, its name ("brain-builders") or its id from the old site.
+// A team by its id, its name ("brain-builders"), a name it had before a rename, or its id from the old site.
 export async function findTeam(orgId, ref) {
-  const q = supabase.from("teams").select("id, name, photo_url, campaign_id, legacy_id").eq("org_id", orgId).eq("is_active", true);
+  const q = supabase.from("teams").select("id, name, photo_url, campaign_id, legacy_id, old_slugs").eq("org_id", orgId).eq("is_active", true);
   if (/^[0-9a-f-]{36}$/i.test(ref)) { const { data } = await q.eq("id", ref).maybeSingle(); return data || null; }
   const { data: all } = await q;
   const r = String(ref).toLowerCase();
-  return (all || []).find((t) => teamSlug(t.name) === r) || (all || []).find((t) => t.legacy_id === ref) || null;
+  return (all || []).find((t) => teamSlug(t.name) === r) || (all || []).find((t) => t.legacy_id === ref)
+    || (all || []).find((t) => (t.old_slugs || []).includes(r)) || null;
 }
 
 // Short links: /team/brain-builders and /donate open the right donate page.

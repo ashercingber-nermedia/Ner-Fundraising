@@ -93,8 +93,8 @@ function ArchiveSite() {
   return (
     <Routes>
       <Route path="/" element={listed.length > 1 && !org.theme?.combined ? <OrgHome /> : <CampaignPage />} />
-      <Route path="/c/:slug" element={<CampaignPage />} />
-      <Route path="/c/:slug/all" element={<AllDonationsPage />} />
+      <Route path="/c/:slug" element={<CurrentSlug><CampaignPage /></CurrentSlug>} />
+      <Route path="/c/:slug/all" element={<CurrentSlug><AllDonationsPage /></CurrentSlug>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
@@ -119,12 +119,25 @@ function StillOpen({ children }) {
 const quiet = (
   <>
     <Route path="/" element={<SupportPage />} />
-    <Route path="/c/:slug" element={<StillOpen><CampaignPage /></StillOpen>} />
-    <Route path="/c/:slug/all" element={<StillOpen><AllDonationsPage /></StillOpen>} />
-    <Route path="/c/:slug/donate" element={<StillOpen><DonatePage /></StillOpen>} />
+    <Route path="/c/:slug" element={<CurrentSlug><StillOpen><CampaignPage /></StillOpen></CurrentSlug>} />
+    <Route path="/c/:slug/all" element={<CurrentSlug><StillOpen><AllDonationsPage /></StillOpen></CurrentSlug>} />
+    <Route path="/c/:slug/donate" element={<CurrentSlug><StillOpen><DonatePage /></StillOpen></CurrentSlug>} />
     {["/screen", "/c/:slug/screen", "/team/:ref", "/donate", "/all"].map((p) => <Route key={p} path={p} element={<ToSmallPage />} />)}
   </>
 );
+
+// A campaign link with an address the campaign had before (campaigns.old_slugs) goes to its current address.
+function CurrentSlug({ children }) {
+  const { slug } = useParams();
+  const { pathname, search } = useLocation();
+  const { campaigns, isLoading } = useCampaigns();
+  if (isLoading) return <Spinner />;
+  const s = String(slug || "").toLowerCase();
+  if (campaigns.some((c) => c.slug === s)) return children;
+  const moved = campaigns.find((c) => (c.old_slugs || []).includes(s));
+  if (!moved) return children;
+  return <Navigate to={pathname.replace(/^\/c\/[^/]+/, `/c/${moved.slug}`) + search} replace />;
+}
 
 function Site() {
   const { org, isAdmin } = useOrg();
@@ -152,12 +165,12 @@ function Site() {
       {org.archive && !hostCampaignId(org) ? quiet : <>
       <Route path="/" element={<MainAddress>{hostCampaignId(org) ? <CampaignPage /> : classic ? <ClassicHome /> : <OrgHome />}</MainAddress>} />
       <Route path="/screen" element={classic && !hostCampaignId(org) ? <ClassicHome /> : <ProjectorPage />} />
-      <Route path="/c/:slug" element={<MainAddress><SharedLink><CampaignPage /></SharedLink></MainAddress>} />
-      <Route path="/c/:slug/screen" element={<ProjectorPage />} />
-      <Route path="/c/:slug/donate" element={<SharedLink donate><DonatePage /></SharedLink>} />
+      <Route path="/c/:slug" element={<CurrentSlug><MainAddress><SharedLink><CampaignPage /></SharedLink></MainAddress></CurrentSlug>} />
+      <Route path="/c/:slug/screen" element={<CurrentSlug><ProjectorPage /></CurrentSlug>} />
+      <Route path="/c/:slug/donate" element={<CurrentSlug><SharedLink donate><DonatePage /></SharedLink></CurrentSlug>} />
       <Route path="/team/:ref" element={<TeamLink />} />
       <Route path="/donate" element={<DefaultDonate />} />
-      <Route path="/c/:slug/all" element={<AllDonationsPage />} />
+      <Route path="/c/:slug/all" element={<CurrentSlug><AllDonationsPage /></CurrentSlug>} />
       <Route path="/all" element={<AllDonationsPage />} />
       </>}
       <Route path="/thank-you" element={<ThankYouPage />} />
