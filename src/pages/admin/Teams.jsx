@@ -36,7 +36,7 @@ export default function Teams() {
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setT((x) => ({ ...x, [k]: v }));
   const reload = () => { qc.invalidateQueries({ queryKey: ["teams"] }); qc.invalidateQueries({ queryKey: ["feed"] }); };
-  const raised = (id) => donations.filter((d) => d.team_id === id && d.status === "completed" && !d.is_recurring_renewal).reduce((n, d) => n + Number(d.amount), 0);
+  const raised = (id) => donations.filter((d) => d.team_id === id && (d.status === "completed" || d.status === "pledged") && !d.is_recurring_renewal).reduce((n, d) => n + Number(d.amount), 0);
   const regular = campaigns.filter((c) => c.type === "regular");
 
   const photo = async (file) => {

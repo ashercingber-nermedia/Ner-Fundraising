@@ -64,7 +64,11 @@ export function useDonations() {
 }
 
 // Same rule the public pages use: pledge renewals are already inside the pledge total; membership renewals are new money.
-const counts = (d) => d.status === "completed" && ((d.show_on_projector && !d.is_recurring_renewal) || (d.is_recurring_renewal && d.kind === "membership"));
+// Pledged gifts (promised, money not in yet) count too, unless hidden.
+export const isPledged = (d) => d.status === "pledged";
+const counts = (d) => (d.status === "completed" || isPledged(d)) && ((d.show_on_projector && !d.is_recurring_renewal) || (d.is_recurring_renewal && d.kind === "membership"));
+export const pledgedFor = (campaign, donations) =>
+  donations.filter((d) => isPledged(d) && d.show_on_projector && (campaign.counts_all_campaigns || d.campaign_id === campaign.id)).reduce((n, d) => n + Number(d.amount), 0);
 export const raisedFor = (campaign, donations) =>
   donations.filter((d) => counts(d) && (campaign.counts_all_campaigns || d.campaign_id === campaign.id)).reduce((n, d) => n + Number(d.amount), 0);
 
@@ -77,7 +81,7 @@ export function Dashboard() {
   const { data: donations = [] } = useDonations();
   const { data: teams = [] } = useTeams();
   const qc = useQueryClient();
-  const blank = { campaign_id: "", team_id: "", donor_name: "", display_name: "", phone: "", email: "", amount: "", months: "", is_anonymous: false, parnas_type: "none", parnas_sponsor: "", parnas_message: "" };
+  const blank = { pledged: false, campaign_id: "", team_id: "", donor_name: "", display_name: "", phone: "", email: "", amount: "", months: "", is_anonymous: false, parnas_type: "none", parnas_sponsor: "", parnas_message: "" };
   const [f, setF] = useState(blank);
   const [saving, setSaving] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -99,12 +103,12 @@ export function Dashboard() {
       is_recurring: months > 1, recurring_interval: months > 1 ? "month" : null, recurring_count: months > 1 ? months : null,
       parnas_type: f.parnas_type, parnas_sponsor: f.parnas_type !== "none" ? f.parnas_sponsor : "", parnas_message: f.parnas_type !== "none" ? f.parnas_message : "",
       team_id: f.team_id || null,
-      donation_type: "cash", donation_source: "cash", status: "completed",
+      donation_type: "cash", donation_source: "cash", status: f.pledged ? "pledged" : "completed",
     }).select().single();
     setSaving(false);
     if (error) return toast.error(error.message);
-    toast.success("Cash donation recorded");
-    if (data.email) api("send_receipt", { donation_id: data.id }).then(() => toast.success("Receipt emailed")).catch((err) => toast.error("Receipt not sent: " + err.message));
+    toast.success(f.pledged ? "Pledge recorded" : "Cash donation recorded");
+    if (data.email && !f.pledged) api("send_receipt", { donation_id: data.id }).then(() => toast.success("Receipt emailed")).catch((err) => toast.error("Receipt not sent: " + err.message));
     setF(blank);
     qc.invalidateQueries({ queryKey: ["donations"] });
     qc.invalidateQueries({ queryKey: ["feed"] });
@@ -118,6 +122,15 @@ export function Dashboard() {
           <strong>Finish setting up your site.</strong> {paymentsReady(org) ? "Add your logo and photos." : "Connect Stripe so your site can take donations."} →
         </Link>
       )}
+      {(() => {
+        const open = donations.filter(isPledged);
+        if (!open.length) return null;
+        return (
+          <Link to="/admin/donations?status=pledged" className="block rounded-xl border border-amber-300 bg-amber-50 p-4 text-brand hover:bg-amber-100">
+            <strong>{open.length} open pledge{open.length === 1 ? "" : "s"}, {money(open.reduce((n, d) => n + Number(d.amount), 0))} not in yet.</strong> See who still owes and mark money in →
+          </Link>
+        );
+      })()}
       <div className="grid md:grid-cols-3 gap-4">
         {campaigns.map((c) => {
           const raised = raisedFor(c, donations), goal = Number(c.goal_amount);
@@ -129,6 +142,7 @@ export function Dashboard() {
                   <span className="text-xs px-2 py-0.5 rounded-full bg-gold/20 text-brand whitespace-nowrap">{typeName[c.type]}{c.is_default ? " · home page" : ""}</span>
                 </div>
                 <p className="text-2xl font-light text-brand">{money(raised)} <span className="text-sm text-brand/50">{goal > 0 ? `of ${money(goal)}` : ""}</span></p>
+                {(() => { const p = pledgedFor(c, donations); return p > 0 ? <Link to="/admin/donations?status=pledged" className="block text-xs text-amber-700 underline">{money(p)} of it pledged, not in yet</Link> : null; })()}
                 {goal > 0 && <div className="h-2 bg-brand/10 rounded-full overflow-hidden"><div className="h-full bg-gold" style={{ width: `${Math.min((raised / goal) * 100, 100)}%` }} /></div>}
                 <div className="flex gap-2 pt-1 flex-wrap">
                   <Link to={`/c/${c.slug}`} target="_blank"><Button size="sm" variant="outline"><Monitor className="w-3.5 h-3.5 mr-1" />Screen</Button></Link>
@@ -174,7 +188,8 @@ export function Dashboard() {
               <div className="md:col-span-2"><Label>Dedication message</Label><Input value={f.parnas_message} onChange={(e) => set("parnas_message", e.target.value)} /></div>
             </>}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.is_anonymous} onChange={(e) => set("is_anonymous", e.target.checked)} />Anonymous</label>
-            <Button type="submit" disabled={saving} className="bg-brand hover:bg-brand/90">{saving ? "Saving..." : "Record donation"}</Button>
+            <label className="flex items-center gap-2 text-sm" title="Promised but the money isn't in yet. It counts on the site; no receipt goes out until you mark money in."><input type="checkbox" checked={f.pledged} onChange={(e) => set("pledged", e.target.checked)} />Pledge, money not in yet</label>
+            <Button type="submit" disabled={saving} className="bg-brand hover:bg-brand/90">{saving ? "Saving..." : f.pledged ? "Record pledge" : "Record donation"}</Button>
           </form>
           <p className="text-xs text-brand/50 mt-3">Card and Donors Fund payments: use the “Card reader” button on a campaign above. Membership payments by cash: use the Members tab.</p>
         </CardContent>
@@ -230,7 +245,7 @@ export function Donations() {
   const { data: donations = [], isLoading } = useDonations();
   const qc = useQueryClient();
   const [campaignId, setCampaignId] = useState("");
-  const [status, setStatus] = useState("completed");
+  const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get("status") || "completed");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState({ col: "Date", dir: "desc" });
   const sortBy = (col) => setSort((x) => ({ col, dir: x.col === col ? (x.dir === "asc" ? "desc" : "asc") : sortCols[col] }));
@@ -252,13 +267,21 @@ export function Donations() {
   const rows = useMemo(() => sortDonations(donations.filter((d) =>
     (!campaignId || d.campaign_id === campaignId) && (status === "all" || d.status === status) &&
     (!search || `${d.donor_name} ${d.email} ${d.phone} ${d.cardholder_name}`.toLowerCase().includes(search.toLowerCase()))), sort), [donations, campaignId, status, search, sort]);
-  const total = rows.filter((d) => d.status === "completed" && !(d.is_recurring_renewal && d.kind !== "membership")).reduce((n, d) => n + Number(d.amount), 0);
+  const total = rows.filter((d) => (d.status === "completed" || isPledged(d)) && !(d.is_recurring_renewal && d.kind !== "membership")).reduce((n, d) => n + Number(d.amount), 0);
 
   const patch = async (id, values) => { const { error } = await supabase.from("donations").update(values).eq("id", id); if (error) toast.error(error.message); else refresh(); };
   const remove = async (d) => {
     if (!window.confirm(`Delete the ${money(d.amount)} donation from ${d.donor_name || "this donor"}? This does not refund the card.`)) return;
     const { error } = await supabase.from("donations").delete().eq("id", d.id);
     if (error) toast.error(error.message); else refresh();
+  };
+  const markReceived = (d) => {
+    if (!window.confirm(`Mark the ${money(d.amount)} pledge from ${d.donor_name || "this donor"} as money in?`)) return;
+    patch(d.id, { status: "completed" });
+  };
+  const cancelPledge = (d) => {
+    if (!window.confirm(`Cancel the ${money(d.amount)} pledge from ${d.donor_name || "this donor"}? It comes off the totals.`)) return;
+    patch(d.id, { status: "cancelled" });
   };
   const act = async (d, fn) => { setBusyId(d.id); try { await fn(); refresh(); } catch (e) { toast.error(e.message); } setBusyId(null); };
   const receipt = (d) => act(d, async () => {
@@ -345,7 +368,7 @@ export function Donations() {
           <option value="">All campaigns</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <select className={selectCls} value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="completed">Completed</option><option value="pending">Pending</option><option value="cancelled">Cancelled</option><option value="all">All</option>
+          <option value="completed">Received</option><option value="pledged">Pledged, not in yet</option><option value="pending">Pending</option><option value="cancelled">Cancelled</option><option value="all">All</option>
         </select>
         <Input placeholder="Search name, email, phone" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs bg-white" />
         <span className="text-sm text-brand ml-auto">{rows.length} shown · {money(total)}</span>
@@ -397,7 +420,16 @@ export function Donations() {
                 </td>
                 <td className="p-3">{cName(d.campaign_id)}</td>
                 <td className="p-3">{{ cash: "Cash", credit_card: "Card", ojc_donors_fund: "Donors Fund", matbia: "Matbia", ojc: "OJC", pledger: "Pledger" }[d.donation_source]}</td>
-                <td className="p-3">{d.status}</td>
+                <td className="p-3">
+                  {isPledged(d) ? <span className="text-amber-700 font-medium">Pledged</span> : d.status === "completed" ? "Received" : d.status}
+                  {isPledged(d) && <p className="text-xs text-gray-500">since {new Date(d.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>}
+                  {isPledged(d) && <div className="flex gap-1 mt-1">
+                    <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => markReceived(d)}>Money in</Button>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-600" onClick={() => cancelPledge(d)}>Cancel</Button>
+                  </div>}
+                  {d.status === "completed" && d.kind === "one_time" && d.donation_source === "cash" && !d.stripe_payment_intent_id &&
+                    <button type="button" className="block text-[11px] text-gray-500 underline mt-1" onClick={() => patch(d.id, { status: "pledged" })}>Mark as pledge</button>}
+                </td>
                 <td className="p-3">
                   <div className="flex gap-1 justify-end">
                     {busyId === d.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <>
