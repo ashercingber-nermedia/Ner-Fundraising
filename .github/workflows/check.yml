@@ -1,0 +1,35 @@
+# Automatic check of the fundraising sites.
+# - Every push (any branch): builds the site and opens the main pages of the practice
+#   organization and the live campaigns on a test copy, on a computer and a phone size.
+# - Every push to main: also waits for Cloudflare to publish, then opens the same pages on the live sites.
+# A red X on the commit means a page came up blank or threw an error. Read-only: nothing is donated or changed.
+name: Check pages
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  practice-copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save --no-audit --no-fund playwright@1
+      - run: npm run build
+      - run: npx vite preview --port 4173 & sleep 4
+      - run: node tests/smoke.mjs local 4173
+  live:
+    if: github.ref == 'refs/heads/main'
+    needs: practice-copy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1
+      - name: Wait for Cloudflare to publish
+        run: sleep 180
+      - run: node tests/smoke.mjs live
