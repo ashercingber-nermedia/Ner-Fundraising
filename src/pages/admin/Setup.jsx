@@ -99,7 +99,7 @@ export default function Setup() {
         <h2 className="text-2xl font-semibold text-brand">Set up {org.name}</h2>
         <p className="text-brand/70">{doneCount} of 4 steps done. Your site is live at{" "}
           <a href={site} target="_blank" rel="noreferrer" className="underline">{site.replace(/^https?:\/\//, "")}</a>
-          {steps.stripe ? "." : ". It starts taking donations once Stripe is connected."}</p>
+          {steps.stripe ? "." : ". It starts taking donations once payments are connected: call Ner Media at 732-503-2116."}</p>
         <div className="h-2 bg-brand/10 rounded-full mt-3 overflow-hidden"><div className="h-full bg-gold transition-all" style={{ width: `${doneCount * 25}%` }} /></div>
       </div>
 
@@ -160,7 +160,7 @@ export default function Setup() {
         <Button className="mt-4 bg-brand hover:bg-brand/90" disabled={busy === "details"} onClick={() => saveOrg(["legal_name", "address", "tax_id"], "details")}>Save</Button>
       </Step>
 
-      <Step n={4} title="Connect Stripe to take card donations" done={steps.stripe}>
+      <Step n={4} title="Connect card payments" done={steps.stripe}>
         <div className="text-sm text-brand/80 space-y-2 mb-4">
           <p>Donations go straight into your organization's own Stripe account and are paid out to your bank. Ner Media never holds your money.</p>
           <p>Stripe will ask for your organization's details and bank account. Registered 501(c)(3)s can then apply to Stripe for its discounted nonprofit rate.</p>
@@ -169,11 +169,15 @@ export default function Setup() {
           <p className="text-green-700 font-medium flex items-center gap-2"><CheckCircle2 className="w-5 h-5" />Stripe is connected. Your site is taking donations.</p>
         ) : (
           <>
-            <Button className="bg-[#635bff] hover:bg-[#5249e0] text-white" disabled={busy === "stripe" || pay?.platform_ready === false} onClick={connect}>
-              {busy === "stripe" ? <Loader2 className="w-4 h-4 animate-spin" /> : org.stripe_account_id ? "Continue Stripe setup" : "Connect with Stripe"}
-            </Button>
-            {org.stripe_account_id && <p className="text-sm text-amber-700 mt-2">Stripe still needs a few details before you can take donations. Click above to finish.</p>}
-            {pay?.platform_ready === false && <p className="text-sm text-amber-700 mt-2">Stripe sign-up opens soon. Ner Media will let you know.</p>}
+            {/* Until Ner Media's Stripe Connect account is set up, owners call to connect; then the button shows by itself. */}
+            {pay?.platform_ready ? <>
+              <Button className="bg-[#635bff] hover:bg-[#5249e0] text-white" disabled={busy === "stripe"} onClick={connect}>
+                {busy === "stripe" ? <Loader2 className="w-4 h-4 animate-spin" /> : org.stripe_account_id ? "Continue Stripe setup" : "Connect with Stripe"}
+              </Button>
+              {org.stripe_account_id && <p className="text-sm text-amber-700 mt-2">Stripe still needs a few details before you can take donations. Click above to finish.</p>}
+            </> : pay ? (
+              <p className="text-brand font-medium">Call Ner Media at <a href="tel:+17325032116" className="underline">732-503-2116</a> to connect payments. We'll set it up with you.</p>
+            ) : <Loader2 className="w-5 h-5 animate-spin text-brand" />}
           </>
         )}
       </Step>

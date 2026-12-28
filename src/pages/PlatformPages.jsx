@@ -67,13 +67,13 @@ export function StartPage() {
           <h1 className="text-4xl md:text-5xl font-semibold leading-tight mt-3" style={{ color: NAVY }}>Your own fundraising website, free.</h1>
           <p className="mt-4 text-lg" style={{ color: `${NAVY}cc` }}>
             Type your organization's name and get a live donation page in a minute, with a goal bar, donor list and receipts.
-            Donations go straight into your own Stripe account.
+            To connect card payments, call Ner Media at <a href="tel:+17325032116" className="underline font-medium" style={{ color: NAVY }}>732-503-2116</a> and we'll set it up with you.
           </p>
           <ul className="mt-6 space-y-3" style={{ color: NAVY }}>
             {[
               [Globe, `Your own address: yourname.${PLATFORM_DOMAIN}`],
               [Palette, "Your logo, photos and description"],
-              [CreditCard, "Card payments through your own Stripe account; Donors Fund too"],
+              [CreditCard, "Card and Donors Fund payments: call 732-503-2116 to connect"],
               [Mail, "Automatic email receipts with your tax ID"],
               [Monitor, "Live projector screen with confetti for every donation"],
             ].map(([Icon, text]) => (
