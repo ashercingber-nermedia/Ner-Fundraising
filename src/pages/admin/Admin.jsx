@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Outlet } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, Eye, EyeOff, Link2, Loader2, Mail, MailCheck, Lock, Monitor, Pencil, Tablet, Trash2, Upload, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Eye, EyeOff, Link2, Loader2, Mail, MailCheck, CopyX, Lock, Monitor, Pencil, Split, Tablet, Trash2, Upload, XCircle } from "lucide-react";
 import { isUpgraded } from "@/components/Upgrade";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +30,7 @@ export function AdminLayout() {
             <NavLink to="/admin/setup" className={tab}>Setup</NavLink>
             <NavLink to="/admin" end className={tab}>Dashboard</NavLink>
             <NavLink to="/admin/donations" className={tab}>Donations</NavLink>
+            <NavLink to="/admin/activity" className={tab}>Activity</NavLink>
             <NavLink to="/admin/campaigns" className={tab}>Campaigns</NavLink>
             <NavLink to="/admin/teams" className={tab}>Teams</NavLink>
             <NavLink to="/admin/members" className={tab}>Members</NavLink>
@@ -251,10 +252,10 @@ export function Donations() {
   const sortBy = (col) => setSort((x) => ({ col, dir: x.col === col ? (x.dir === "asc" ? "desc" : "asc") : sortCols[col] }));
   const [busyId, setBusyId] = useState(null);
   const [edit, setEdit] = useState(null);
-  const startEdit = (d) => setEdit({ id: d.id, name: d.display_name && d.display_name !== "Anonymous" ? d.display_name : d.donor_name || "", anon: !!d.is_anonymous, team: d.team_id || "", campaign: d.campaign_id });
+  const startEdit = (d) => setEdit({ id: d.id, name: d.display_name && d.display_name !== "Anonymous" ? d.display_name : d.donor_name || "", anon: !!d.is_anonymous, team: d.team_id || "", campaign: d.campaign_id, was: d.campaign_id });
   const saveEdit = async () => {
     const name = edit.name.trim();
-    const { error } = await supabase.from("donations").update({ display_name: edit.anon ? (name || "Anonymous") : name, is_anonymous: edit.anon, team_id: edit.team || null }).eq("id", edit.id);
+    const { error } = await supabase.from("donations").update({ display_name: edit.anon ? (name || "Anonymous") : name, is_anonymous: edit.anon, team_id: edit.team || null, campaign_id: edit.campaign }).eq("id", edit.id);
     if (error) toast.error(error.message); else { toast.success("Donation updated"); setEdit(null); refresh(); }
   };
   const fileRef = useRef(null);
@@ -271,7 +272,7 @@ export function Donations() {
 
   const patch = async (id, values) => { const { error } = await supabase.from("donations").update(values).eq("id", id); if (error) toast.error(error.message); else refresh(); };
   const remove = async (d) => {
-    if (!window.confirm(`Delete the ${money(d.amount)} donation from ${d.donor_name || "this donor"}? This does not refund the card.`)) return;
+    if (!window.confirm(`Delete the ${money(d.amount)} donation from ${d.donor_name || "this donor"}? This does not refund the card. You can undo it in Activity.`)) return;
     const { error } = await supabase.from("donations").delete().eq("id", d.id);
     if (error) toast.error(error.message); else refresh();
   };
@@ -282,6 +283,31 @@ export function Donations() {
   const cancelPledge = (d) => {
     if (!window.confirm(`Cancel the ${money(d.amount)} pledge from ${d.donor_name || "this donor"}? It comes off the totals.`)) return;
     patch(d.id, { status: "cancelled" });
+  };
+  const [picked, setPicked] = useState([]);
+  const togglePick = (d) => setPicked((x) => x.includes(d.id) ? x.filter((i) => i !== d.id) : [...x.slice(-1), d.id]);
+  const handEntered = (d) => !d.stripe_payment_intent_id && !d.stripe_checkout_session_id && !d.stripe_subscription_id && !d.is_recurring_renewal && d.kind === "one_time" && (d.status === "completed" || isPledged(d));
+  const merge = async () => {
+    const [a, b] = picked.map((id) => donations.find((d) => d.id === id));
+    if (!a || !b) return;
+    const [keep, drop] = new Date(a.created_at) <= new Date(b.created_at) ? [a, b] : [b, a];
+    if (!window.confirm(`Merge these into one gift of ${money(Number(keep.amount) + Number(drop.amount), 2)}?\n\nKeeps: ${keep.donor_name || "donor"}, ${money(keep.amount, 2)}\nAdds in and cancels: ${drop.donor_name || "donor"}, ${money(drop.amount, 2)}\n\nYou can undo it in Activity.`)) return;
+    const { error } = await supabase.rpc("merge_donations", { p_keep: keep.id, p_drop: drop.id });
+    if (error) return toast.error(error.message);
+    toast.success("Merged"); setPicked([]); refresh();
+  };
+  const split = async (d) => {
+    const v = window.prompt(`Split ${money(d.amount, 2)} from ${d.donor_name || "this donor"}. How much goes into the new gift?`);
+    const amount = parseFloat(String(v || "").replace(/[$,]/g, ""));
+    if (!v) return;
+    if (!(amount > 0 && amount < Number(d.amount))) return toast.error(`Enter an amount under ${money(d.amount, 2)}.`);
+    const { error } = await supabase.rpc("split_donation", { p_id: d.id, p_amount: amount });
+    if (error) return toast.error(error.message);
+    toast.success("Split. Use the pencil on the new gift to change its name, campaign or team."); refresh();
+  };
+  const duplicate = (d) => {
+    if (!window.confirm(`Mark the ${money(d.amount, 2)} gift from ${d.donor_name || "this donor"} as a duplicate? It comes off the totals. This doesn't refund a card.`)) return;
+    patch(d.id, { status: "cancelled", notes: [d.notes, "Duplicate"].filter(Boolean).join(" | ") });
   };
   const act = async (d, fn) => { setBusyId(d.id); try { await fn(); refresh(); } catch (e) { toast.error(e.message); } setBusyId(null); };
   const receipt = (d) => act(d, async () => {
@@ -371,13 +397,15 @@ export function Donations() {
           <option value="completed">Received</option><option value="pledged">Pledged, not in yet</option><option value="pending">Pending</option><option value="cancelled">Cancelled</option><option value="all">All</option>
         </select>
         <Input placeholder="Search name, email, phone" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs bg-white" />
+        {picked.length === 2 && <Button size="sm" onClick={merge} className="bg-brand hover:bg-brand/90">Merge the 2 picked gifts</Button>}
+        {picked.length > 0 && <Button size="sm" variant="ghost" onClick={() => setPicked([])}>Clear picks</Button>}
         <span className="text-sm text-brand ml-auto">{rows.length} shown · {money(total)}</span>
         <Button variant="outline" size="sm" onClick={exportCsv}><Download className="w-4 h-4 mr-1" />Export</Button>
         <Button variant="outline" size="sm" disabled={importing} onClick={() => fileRef.current.click()}><Upload className="w-4 h-4 mr-1" />{importing ? "Importing..." : "Import from Base44"}</Button>
         <input ref={fileRef} type="file" accept=".csv" hidden onChange={(e) => e.target.files[0] && importCsv(e.target.files[0])} />
       </div>
       <div className="bg-white rounded-xl shadow overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm stack-sm">
           <thead className="text-left text-brand/60 border-b"><tr>{["Date", "Donor", "Amount", "Campaign", "Paid by", "Status", ""].map((h) => {
             const on = sort.col === h, Icon = on ? (sort.dir === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
             return (
@@ -389,7 +417,7 @@ export function Donations() {
           <tbody>
             {rows.slice(0, 500).map((d) => (
               <tr key={d.id} className={`border-b last:border-0 ${d.show_on_projector ? "" : "bg-gray-50 text-gray-500"}`}>
-                <td className="p-3 whitespace-nowrap">{new Date(d.created_at).toLocaleDateString("en-US")}<p className="text-xs text-gray-500">{new Date(d.created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</p></td>
+                <td className="p-3 whitespace-nowrap">{handEntered(d) && <input type="checkbox" className="mr-2 align-middle" title="Pick two hand-entered gifts to merge them" checked={picked.includes(d.id)} onChange={() => togglePick(d)} />}{new Date(d.created_at).toLocaleDateString("en-US")}<p className="text-xs text-gray-500">{new Date(d.created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</p></td>
                 <td className="p-3">
                   <p className="font-medium text-brand">{d.donor_name || "—"}{d.is_anonymous ? " (anonymous)" : ""}</p>
                   {!d.is_anonymous && d.display_name && d.display_name !== d.donor_name && <p className="text-xs text-brand/80">Shows on website as: {d.display_name}</p>}
@@ -399,6 +427,11 @@ export function Donations() {
                         <Input className="bg-white mt-1 h-8" value={edit.name} disabled={edit.anon} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
                       </label>
                       <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={edit.anon} onChange={(e) => setEdit({ ...edit, anon: e.target.checked })} /> Show as Anonymous</label>
+                      <label className="block text-xs text-gray-600">Campaign
+                        <select className={selectCls + " w-full mt-1 h-8 bg-white"} value={edit.campaign} onChange={(e) => setEdit({ ...edit, campaign: e.target.value, team: "" })}>
+                          {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : " (closed)"}</option>)}
+                        </select>
+                      </label>
                       <label className="block text-xs text-gray-600">Team
                         <select className={selectCls + " w-full mt-1 h-8 bg-white"} value={edit.team} onChange={(e) => setEdit({ ...edit, team: e.target.value })}>
                           <option value="">No team</option>
@@ -406,7 +439,7 @@ export function Donations() {
                         </select>
                       </label>
                       <div className="flex gap-2"><Button size="sm" onClick={saveEdit}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(null)}>Cancel</Button></div>
-                      <p className="text-[11px] text-gray-500">The amount and receipt stay the same.</p>
+                      <p className="text-[11px] text-gray-500">The amount and receipt stay the same. Every change shows in Activity, with Undo.</p>
                     </div>
                   )}
                   <p className="text-xs text-gray-500">{[d.email, d.phone, d.cardholder_name && `card: ${d.cardholder_name}`].filter(Boolean).join(" · ")}</p>
@@ -438,6 +471,8 @@ export function Donations() {
                       {d.stripe_subscription_id && d.kind === "membership" && d.membership_status !== "cancelled" && !d.is_recurring_renewal && <Button size="icon" variant="ghost" title="Cancel automatic billing" onClick={() => cancelMembership(d)}><XCircle className="w-4 h-4" /></Button>}
                       <Button size="icon" variant="ghost" title="Change name, anonymous or team" onClick={() => edit?.id === d.id ? setEdit(null) : startEdit(d)}><Pencil className="w-4 h-4" /></Button>
                       <Button size="icon" variant="ghost" title={d.show_on_projector ? "Hide from screen and totals" : "Show on screen"} onClick={() => patch(d.id, { show_on_projector: !d.show_on_projector })}>{d.show_on_projector ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}</Button>
+                      {handEntered(d) && <Button size="icon" variant="ghost" title="Split into two gifts" onClick={() => split(d)}><Split className="w-4 h-4" /></Button>}
+                      {(d.status === "completed" || isPledged(d)) && <Button size="icon" variant="ghost" title="Mark as a duplicate" onClick={() => duplicate(d)}><CopyX className="w-4 h-4" /></Button>}
                       <Button size="icon" variant="ghost" title="Delete" onClick={() => remove(d)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
                     </>}
                   </div>

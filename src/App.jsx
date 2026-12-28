@@ -15,6 +15,7 @@ import Setup from "@/pages/admin/Setup";
 import CreatePoster from "@/pages/admin/CreatePoster";
 import Teams from "@/pages/admin/Teams";
 import Texts from "@/pages/admin/Texts";
+import Activity from "@/pages/admin/Activity";
 import { UpgradeGate } from "@/components/Upgrade";
 import ClassicHome from "@/pages/ClassicHome";
 
@@ -182,6 +183,7 @@ function Site() {
         <Route index element={<Dashboard />} />
         <Route path="setup" element={<Setup />} />
         <Route path="donations" element={<Donations />} />
+        <Route path="activity" element={<Activity />} />
         <Route path="campaigns" element={<Campaigns />} />
         <Route path="teams" element={<Teams />} />
         <Route path="members" element={<Members />} />

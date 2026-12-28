@@ -150,13 +150,19 @@ export function PlatformPage() {
   const enabled = !!session && isPlatformAdmin;
   const { data, isLoading } = useQuery({ queryKey: ["platform_orgs"], enabled, queryFn: () => api("platform_orgs") });
   const { data: health } = useQuery({ queryKey: ["health"], enabled, queryFn: () => api("health") });
+  // When each site's upgrade was turned on, for billing ($25 a day while it's on)
+  const { data: since = {} } = useQuery({
+    queryKey: ["plan_since"], enabled,
+    queryFn: async () => Object.fromEntries(((await supabase.from("organizations").select("id, plan_since")).data || []).map((o) => [o.id, o.plan_since])),
+  });
+  const upgradedDays = (o) => since[o.id] ? Math.max(1, Math.ceil((Date.now() - new Date(since[o.id])) / 86400000)) : null;
   const [filter, setFilter] = useState("");
 
   if (session === undefined || !authChecked) return <Spinner />;
   if (!session || !isPlatformAdmin) return <Navigate to="/login" replace />;
 
   const set = async (org, patch) => {
-    try { await api("platform_set", { org_id: org.id, ...patch }); toast.success("Saved"); qc.invalidateQueries({ queryKey: ["platform_orgs"] }); }
+    try { await api("platform_set", { org_id: org.id, ...patch }); toast.success("Saved"); qc.invalidateQueries({ queryKey: ["platform_orgs"] }); qc.invalidateQueries({ queryKey: ["plan_since"] }); }
     catch (e) { toast.error(e.message); }
   };
   const orgs = (data?.orgs || []).filter((o) => !filter || `${o.name} ${o.slug} ${o.owner_email}`.toLowerCase().includes(filter.toLowerCase()));
@@ -208,6 +214,7 @@ export function PlatformPage() {
                     <td className="p-3"><label className="flex items-center gap-2"><input type="checkbox" checked={o.raffle_enabled} onChange={(e) => set(o, { raffle_enabled: e.target.checked })} /><Gift className="w-4 h-4 text-gray-400" /></label></td>
                     <td className="p-3">
                       <select value={o.plan} onChange={(e) => set(o, { plan: e.target.value })} className="h-8 rounded border px-2"><option value="free">Free</option><option value="pro">Upgraded</option></select>
+                      {o.plan === "pro" && upgradedDays(o) && <p className="text-xs text-gray-500 mt-1">{upgradedDays(o)} day{upgradedDays(o) === 1 ? "" : "s"} since {new Date(since[o.id]).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {money(upgradedDays(o) * 25)} at $25 a day</p>}
                     </td>
                     <td className="p-3 whitespace-nowrap space-x-1">
                       <a href={`/admin?org=${o.slug}`}><Button size="sm" variant="outline">Open admin</Button></a>
