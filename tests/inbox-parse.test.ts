@@ -1,0 +1,12 @@
+// Sample gift emails (from real OJC, Donors Fund and Zelle notices, names changed where needed). Run: bun tests/inbox-parse.test.ts
+import { parseGift, toText } from "../supabase/functions/inbox/parse.ts";
+const cases: [string,string,string][] = [
+ ["OJC Donation was authorized to your organization", "notifications@ojcfund.org", ` [ ](#)Hi,\n\nYou are receiving this email on behalf of The OJC Fund's Client.\n\nWe would like to notify you that Mr. Sam Levy, ID: 1111 has authorized the following recommendation\n\n| Donation to: | *Khal Prospect Heights Inc.* |\n| Tax ID: | *931653114* |\n| Donor: | *Mr. Sam Levy, ID: 1111* |\n| Address: | *1 Main St* |\n| Amount: | *$2,500.00* |\n| Reference No: | *1125940109* |\n| In honor of: | *Supporting Poor * |\n\nAll recommendations are subject to be reviewed`],
+ ["OJC Charity Card recommendation received","notifications@ojcfund.org"," [ ](#)Dear Khal Prospect Heights Inc.,\n\nThis email is to notify you that we received the following recommendation.\n\n| Donor | | *Sam Levy (1234)* |\n| Amount | | *$180.00* |\n| Card ending in | | *7666* |\n\nThank you,\n*THE OJC FUND* [](#)"],
+ ["Fwd: Grant received","someone@gmail.com"," Grant received \u034f  \u034f \n­ ­ ­\nYou received a grant\nThis is a friendly notification of a donation that was made through the\nDonors Fund.\nPlease see the donation details below.\nDonation amount:\n$1,000\nOrganization:\nYESHIVA GEDOLA TIFERES MOSHE INC\nConfirmation number:\n133194488\nMethod:\n\n*Online*\nPurpose:\nWhere needed most\nFee:\n$0.00\nInformation shared:\nName:\nSam Levy\nFund name:\nNot shared\nEmail:\nNot shared"],
+ ["You received money with Zelle","alerts@notify.wellsfargo.com","Wells Fargo home page JOHN DOE sent you $20.24 Date: 12/02/2026 Confirmation: JPM99d54t2vr Memo: thank you We deposited the money into your Wells Fargo account ending in ...9666"],
+ ["You received money with Zelle®","no.reply.alerts@chase.com","Chase\nJohn Smith sent you money\nAmount $250.00\nMemo Building fund\nTransaction number 12345"],
+ ["Gmail Forwarding Confirmation - Receive Mail from x@gmail.com","forwarding-noreply@google.com","x@gmail.com has requested to automatically forward mail to your email address nerpractice@gifts.nermediagroup.com.\nConfirmation code: 123456789"],
+ ["Fwd: ACH Deposit","x@gmail.com","OJC Fund ... ACH deposit into your Bank Account ending in 9714 for the amount of $3,000"],
+];
+for (const [s,f,b] of cases) console.log(s.slice(0,35).padEnd(36), JSON.stringify(parseGift(s, toText(b), f)));

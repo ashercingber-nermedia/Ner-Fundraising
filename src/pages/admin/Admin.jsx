@@ -34,6 +34,7 @@ export function AdminLayout() {
             <NavLink to="/admin/campaigns" className={tab}>Campaigns</NavLink>
             <NavLink to="/admin/teams" className={tab}>Teams</NavLink>
             <NavLink to="/admin/members" className={tab}>Members</NavLink>
+            <NavLink to="/admin/inbox" className={tab}>Gift inbox{!isUpgraded(org) && <Lock className="w-3 h-3 inline ml-1 -mt-0.5 opacity-60" />}</NavLink>
             <NavLink to="/admin/texts" className={tab}>Texts{!isUpgraded(org) && <Lock className="w-3 h-3 inline ml-1 -mt-0.5 opacity-60" />}</NavLink>
             <NavLink to="/admin/poster" className={tab}>Poster{!isUpgraded(org) && <Lock className="w-3 h-3 inline ml-1 -mt-0.5 opacity-60" />}</NavLink>
             <NavLink to="/admin/settings" className={tab}>Settings</NavLink>
@@ -362,7 +363,7 @@ export function Donations() {
           kind: renewal || (rec && months > 1) ? "pledge" : "one_time",
           donor_name: r.donor_name, display_name: r.display_name, email: r.email, phone: r.phone, address: r.address, cardholder_name: r.cardholder_name,
           amount, team_id: teamOf[r.team_id] || null, donation_type: allow(r.donation_type, ["cash", "credit_card"], "cash"),
-          donation_source: allow(r.donation_source, ["cash", "credit_card", "ojc_donors_fund", "matbia", "ojc", "pledger"], r.donation_type === "credit_card" ? "credit_card" : "cash"),
+          donation_source: allow(r.donation_source, ["cash", "credit_card", "ojc_donors_fund", "matbia", "ojc", "pledger", "zelle"], r.donation_type === "credit_card" ? "credit_card" : "cash"),
           is_anonymous: truthy(r.is_anonymous), dedication_type: allow(r.dedication_type, ["none", "custom", "in_honor", "in_memory"], "none"), dedication_message: r.dedication_message,
           parnas_type: /^[a-z0-9_]{1,40}$/.test(r.parnas_type || "") ? r.parnas_type : "none", parnas_message: r.parnas_message, parnas_sponsor: r.parnas_sponsor,
           is_recurring: rec, recurring_interval: rec && months ? "month" : null, recurring_count: rec ? months : null, is_recurring_renewal: renewal,
@@ -452,7 +453,7 @@ export function Donations() {
                   <p className="text-xs text-gray-500">{d.is_recurring_renewal ? "renewal charge" : d.kind === "pledge" ? `${d.recurring_count} × every ${d.recurring_interval}` : d.kind === "membership" ? `membership / ${d.recurring_interval || "one time"}${d.membership_status === "cancelled" ? " (cancelled)" : ""}` : ""}</p>
                 </td>
                 <td className="p-3">{cName(d.campaign_id)}</td>
-                <td className="p-3">{{ cash: "Cash", credit_card: "Card", ojc_donors_fund: "Donors Fund", matbia: "Matbia", ojc: "OJC", pledger: "Pledger" }[d.donation_source]}</td>
+                <td className="p-3">{{ cash: "Cash", credit_card: "Card", ojc_donors_fund: "Donors Fund", matbia: "Matbia", ojc: "OJC", pledger: "Pledger", zelle: "Zelle" }[d.donation_source]}</td>
                 <td className="p-3">
                   {isPledged(d) ? <span className="text-amber-700 font-medium">Pledged</span> : d.status === "completed" ? "Received" : d.status}
                   {isPledged(d) && <p className="text-xs text-gray-500">since {new Date(d.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>}

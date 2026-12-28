@@ -16,6 +16,7 @@ import CreatePoster from "@/pages/admin/CreatePoster";
 import Teams from "@/pages/admin/Teams";
 import Texts from "@/pages/admin/Texts";
 import Activity from "@/pages/admin/Activity";
+import Inbox from "@/pages/admin/Inbox";
 import { UpgradeGate } from "@/components/Upgrade";
 import ClassicHome from "@/pages/ClassicHome";
 
@@ -187,6 +188,7 @@ function Site() {
         <Route path="campaigns" element={<Campaigns />} />
         <Route path="teams" element={<Teams />} />
         <Route path="members" element={<Members />} />
+        <Route path="inbox" element={<Upgraded feature="Forwarded gift emails"><Inbox /></Upgraded>} />
         <Route path="texts" element={<Upgraded feature="Group texts"><Texts /></Upgraded>} />
         <Route path="settings" element={<Settings />} />
         <Route path="poster" element={<Upgraded feature="Posters"><CreatePoster /></Upgraded>} />
