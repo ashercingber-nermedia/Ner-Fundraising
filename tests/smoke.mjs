@@ -66,6 +66,48 @@ for (const org of ORGS) {
     }
   }
 }
+// Every link on each organization's donor pages: opens it and fails on a dead end.
+// Pages on the site are opened in the same tab (so a test copy keeps its organization); other sites only have to answer.
+for (const org of ORGS) {
+  const main = await mainCampaign(org);
+  const starts = ["/", ...(main ? [`/c/${main}`, `/c/${main}/donate`] : [])];
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const found = new Map(); // address -> page it was found on
+  for (const path of starts) {
+    try {
+      await page.goto(url(org, path), { waitUntil: "networkidle", timeout: 30000 });
+      await page.waitForTimeout(1000);
+      const hrefs = await page.$$eval("a[href]", (as) => as.map((a) => a.href));
+      for (const h of hrefs) if (/^https?:/.test(h) && !found.has(h.split("#")[0])) found.set(h.split("#")[0], path);
+    } catch { /* the page check above already reports pages that don't open */ }
+  }
+  const origin = new URL(url(org, "/")).origin;
+  let checked = 0;
+  for (const [href, from] of [...found].slice(0, 80)) {
+    const mine = href.startsWith(origin);
+    try {
+      if (mine) {
+        errors.length = 0;
+        await page.goto(href, { waitUntil: "networkidle", timeout: 30000 });
+        await page.waitForTimeout(800);
+        const text = (await page.locator("body").innerText()).trim();
+        if (text.length < 20 || /page not found|something went wrong/i.test(text) || errors.length) {
+          failed++; console.log(`FAIL link ${href} (on ${org} ${from}): ${text.length < 20 ? "blank" : errors.length ? "script error" : "error page"}`);
+        }
+      } else {
+        const r = await page.request.get(href, { timeout: 20000, maxRedirects: 5 });
+        if (r.status() >= 400 && r.status() !== 403 && r.status() !== 405) { failed++; console.log(`FAIL link ${href} (on ${org} ${from}): answers ${r.status()}`); }
+      }
+      checked++;
+    } catch (e) { failed++; console.log(`FAIL link ${href} (on ${org} ${from}): ${e.message.split("\n")[0]}`); }
+  }
+  console.log(`ok   ${org}: ${checked} links checked`);
+  await ctx.close();
+}
+
 // Lasting links, on the practice site: its campaign was renamed from "general" and its team from "Practice Team".
 if (ORGS.includes("nerpractice")) {
   const ctx = await browser.newContext();
