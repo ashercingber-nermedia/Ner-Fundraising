@@ -10,7 +10,8 @@ const ok = (msg: string, status = 200) => new Response(JSON.stringify({ msg }), 
 
 async function readEmail(id: string) {
   const r = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(id)}`, {
-    headers: { Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}` },
+    // The sending key (RESEND_API_KEY) can only send, so reading mail needs its own full-access key.
+    headers: { Authorization: `Bearer ${Deno.env.get("RESEND_RECEIVING_KEY") || Deno.env.get("RESEND_API_KEY")}` },
   });
   if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return await r.json();
