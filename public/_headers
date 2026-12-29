@@ -1,0 +1,10 @@
+# Keep the Keren Zichron Atara pages out of Google and other search engines (family privacy).
+# Do not also block them in robots.txt: search engines must be able to open a page to see this.
+https://kerenzichronatara.nermediagroup.com/*
+  X-Robots-Tag: noindex, nofollow, noarchive
+https://kerenzichronatarachicago.nermediagroup.com/*
+  X-Robots-Tag: noindex, nofollow, noarchive
+https://archive.nermediagroup.com/kerenzichronatara
+  X-Robots-Tag: noindex, nofollow, noarchive
+https://archive.nermediagroup.com/kerenzichronatara/*
+  X-Robots-Tag: noindex, nofollow, noarchive
