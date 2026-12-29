@@ -5,6 +5,7 @@ import {
   getSecrets, HttpError, intervalMonths, isUuid, money, perChargeCents, platformStripe, pledgeCancelAt, sendEmail,
   sendReceipt, setupReaderSubscription, stripeFor, stripeInterval, stripeMetadata,
 } from "./core.ts";
+import { companyPrefill } from "./prefill.ts";
 import { handleWebhook } from "./webhook.ts";
 import { autoSetupStripe, reconcileStripe } from "./setup.ts";
 
@@ -1023,9 +1024,17 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
     const stripe = platformStripe();
     let accountId = org.stripe_account_id;
     if (!accountId) {
-      const acct = await stripe.accounts.create({
-        type: "standard", country: "US", email: user.email, business_type: "non_profit",
+      const basic = {
+        type: "standard" as const, country: "US", email: user.email, business_type: "non_profit" as const,
         business_profile: { name: org.name, mcc: "8398" }, metadata: { org_id: org.id },
+      };
+      // Fill in what the owner already typed. If Stripe rejects any of it, create the account without it.
+      const acct = await stripe.accounts.create({
+        ...basic, business_profile: { ...basic.business_profile, url: orgHome(org) }, company: companyPrefill(org),
+      }).catch((e: any) => {
+        if (e?.type !== "StripeInvalidRequestError") throw e;
+        console.warn("Stripe prefill rejected:", e.message);
+        return stripe.accounts.create(basic);
       });
       accountId = acct.id;
       await db.from("organizations").update({ stripe_account_id: accountId, stripe_own_keys: false }).eq("id", org.id);
