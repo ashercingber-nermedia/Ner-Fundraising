@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { orgUrl, useCampaigns, useOrg, isPlatformHost } from "@/lib/org";
 import { api, supabase, uploadAsset } from "@/lib/supabase";
 import { isUpgraded } from "@/components/Upgrade";
+import ShareTools from "@/components/ShareTools";
 import LookEditor from "@/components/setup/LookEditor";
 
 export const paymentsReady = (org) => !!(org.stripe_charges_enabled || org.stripe_own_keys);
@@ -171,6 +172,7 @@ export default function Setup() {
               {isUpgraded(org) && <Link to="/admin/poster"><Button variant="outline">Make a poster</Button></Link>}
               <Link to="/admin"><Button className="bg-brand hover:bg-brand/90">Go to dashboard</Button></Link>
             </div>
+            <ShareTools link={site} align="justify-start" />
           </div>
         </CardContent>
       </Card>
