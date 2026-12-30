@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useOrg, useCampaigns } from "@/lib/org";
-import { money, supabase, uploadAsset } from "@/lib/supabase";
+import { api, money, supabase, uploadAsset } from "@/lib/supabase";
+import { readRecipients, shareMessage, shareText } from "@/lib/share";
 import { selectCls, useDonations } from "@/pages/admin/Admin";
 
 export function useTeams() {
@@ -27,8 +28,9 @@ const BLANK = { name: "", goal: "", campaign_id: "", photo_url: "", is_active: t
 
 // ───────────── Fundraising teams: each one gets a card with its own goal and "Donate to this team" button ─────────────
 export default function Teams() {
-  const { org } = useOrg();
+  const { org, reloadOrg } = useOrg();
   const { campaigns } = useCampaigns();
+  const [message, setMessage] = useState(() => shareMessage(org));
   const { data: teams = [], isLoading } = useTeams();
   const { data: donations = [] } = useDonations();
   const qc = useQueryClient();
@@ -38,6 +40,29 @@ export default function Teams() {
   const reload = () => { qc.invalidateQueries({ queryKey: ["teams"] }); qc.invalidateQueries({ queryKey: ["feed"] }); };
   const raised = (id) => donations.filter((d) => d.team_id === id && (d.status === "completed" || d.status === "pledged") && !d.is_recurring_renewal).reduce((n, d) => n + Number(d.amount), 0);
   const regular = campaigns.filter((c) => c.type === "regular");
+
+  const copy = async (text, done) => {
+    try { await navigator.clipboard.writeText(text); toast.success(done); } catch { window.prompt("Copy this:", text); }
+  };
+  const saveMessage = async () => {
+    const { error } = await supabase.from("organizations").update({ theme: { ...(org.theme || {}), share_message: message.trim() } }).eq("id", org.id);
+    if (error) toast.error(error.message); else { toast.success("Message saved"); reloadOrg(); }
+  };
+
+  const [send, setSend] = useState(null); // { id, to } while the Send box of one team is open
+  const sendNow = async (text) => {
+    const { phones, emails } = readRecipients(send.to);
+    const what = [phones.length && `${phones.length} text${phones.length > 1 ? "s" : ""}`, emails.length && `${emails.length} email${emails.length > 1 ? "s" : ""}`].filter(Boolean).join(" and ");
+    if (!window.confirm(`Send ${what} now?`)) return;
+    setBusy(true);
+    try {
+      const r = await api("share_send", { org_id: org.id, message: text, phones, emails }, "texts");
+      if (r.texts || r.emails) toast.success(`Sent ${r.texts} texts and ${r.emails} emails`);
+      r.errors.forEach((m) => toast.error(m, { duration: 15000 }));
+      if (!r.errors.length) setSend(null);
+    } catch (e) { toast.error(e.message); }
+    setBusy(false);
+  };
 
   const photo = async (file) => {
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast.error("Choose a JPG, PNG or WebP photo.");
@@ -77,12 +102,21 @@ export default function Teams() {
           <Button className="bg-brand hover:bg-brand/90" onClick={() => setT({ ...BLANK })}><Plus className="w-4 h-4 mr-1" />Add team</Button>
         </div>
         <p className="text-sm text-brand/60">Teams show on the campaign page with their own goal and a "Donate to this team" button. Share a team's link and every gift through it is credited to the team.</p>
+        <Card>
+          <CardContent className="p-3 space-y-2">
+            <Label htmlFor="share-message">Message to share</Label>
+            <textarea id="share-message" className={selectCls + " w-full h-40 py-2"} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={1500} />
+            <p className="text-xs text-brand/60">Send, WhatsApp and Copy message use this. {"{link}"} becomes each team's own link.</p>
+            <Button size="sm" variant="outline" onClick={saveMessage} disabled={message.trim() === shareMessage(org)}>Save message</Button>
+          </CardContent>
+        </Card>
         {isLoading && <Loader2 className="w-6 h-6 animate-spin text-brand" />}
         {!isLoading && teams.length === 0 && <p className="text-brand/60">No teams yet.</p>}
         {teams.map((x, i) => {
           const r = raised(x.id);
           const campaign = campaigns.find((c) => c.id === x.campaign_id);
           const link = `${window.location.origin}/team/${teamRef(x, teams)}`;
+          const text = shareText(message, link);
           return (
             <Card key={x.id} className={x.is_active ? "" : "opacity-50"}>
               <CardContent className="p-3 flex items-center gap-3 flex-wrap">
@@ -95,10 +129,27 @@ export default function Teams() {
                 <div className="flex gap-1 flex-wrap">
                   <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} title="Move up">↑</Button>
                   <Button size="sm" variant="ghost" disabled={i === teams.length - 1} onClick={() => move(i, 1)} title="Move down">↓</Button>
-                  <Button size="sm" variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(link); toast.success("Team link copied"); } catch { window.prompt("Team link:", link); } }}>Copy link</Button>
+                  <Button size="sm" variant="outline" onClick={() => copy(link, "Team link copied")}>Copy link</Button>
                   <Button size="sm" variant="outline" onClick={() => setT({ ...x, campaign_id: x.campaign_id || "" })}><Pencil className="w-3.5 h-3.5" /></Button>
                   <Button size="sm" variant="ghost" className="text-red-600" onClick={() => remove(x)}><Trash2 className="w-3.5 h-3.5" /></Button>
                 </div>
+                <div className="w-full flex gap-1 flex-wrap justify-end">
+                  <Button size="sm" className="bg-brand hover:bg-brand/90" onClick={() => setSend(send?.id === x.id ? null : { id: x.id, to: "" })}>Send</Button>
+                  <Button size="sm" variant="outline" asChild><a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a></Button>
+                  <Button size="sm" variant="outline" onClick={() => copy(text, "Message copied")}>Copy message</Button>
+                </div>
+                {send?.id === x.id && (() => {
+                  const found = readRecipients(send.to);
+                  return (
+                    <div className="w-full space-y-2">
+                      <Label htmlFor={`send-${x.id}`}>Cell numbers and emails, one per line</Label>
+                      <textarea id={`send-${x.id}`} autoFocus className={selectCls + " w-full h-28 py-2"} value={send.to} onChange={(e) => setSend({ id: x.id, to: e.target.value })} />
+                      <p className="text-xs text-brand/60">{found.phones.length} numbers, {found.emails.length} emails. Each person gets it separately. Texts go from your Connext number.</p>
+                      {found.skipped.length > 0 && <p className="text-xs text-red-600">Not a number or email, will be skipped: {found.skipped.join(", ")}</p>}
+                      <Button size="sm" className="bg-brand hover:bg-brand/90" disabled={busy || (!found.phones.length && !found.emails.length)} onClick={() => sendNow(text)}>{busy ? "Sending..." : "Send now"}</Button>
+                    </div>
+                  );
+                })()}
               </CardContent>
             </Card>
           );

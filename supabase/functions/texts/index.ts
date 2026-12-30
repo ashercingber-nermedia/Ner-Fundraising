@@ -5,6 +5,7 @@ import { db, fail, getOrg, HttpError, isUuid } from "./base.ts";
 import {
   handleConnextWebhook, sheetPending, textsAddContact, sheetSync, textsConnect, textsNewSheetKey, textsPreviewList, textsSend, textsSendList, textsStatus,
 } from "./texts.ts";
+import { shareSend } from "./share.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -46,6 +47,7 @@ const actions: Record<string, (b: any, req: Request) => Promise<unknown>> = {
   async texts_connect(b, req) { const { org } = await upgradedOrg(b, req); return textsConnect(org); },
   async texts_sheet_key(b, req) { const { org } = await upgradedOrg(b, req); return textsNewSheetKey(org); },
   async texts_send(b, req) { const { org, user } = await upgradedOrg(b, req); return textsSend(org, b, user); },
+  async share_send(b, req) { const { org, user } = await upgradedOrg(b, req); return shareSend(org, b, user); },
   async texts_preview_list(b, req) { const { org } = await adminOrg(b, req); return textsPreviewList(org); },
   async texts_add_contact(b, req) { const { org, user } = await upgradedOrg(b, req); return textsAddContact(org, b, user); },
   async texts_send_list(b, req) { const { org, user } = await upgradedOrg(b, req); return textsSendList(org, user); },
