@@ -49,7 +49,7 @@ export default function Teams() {
     if (error) toast.error(error.message); else { toast.success("Message saved"); reloadOrg(); }
   };
 
-  const [send, setSend] = useState(null); // { id, to } while the Send box of one team is open
+  const [send, setSend] = useState(null); // { id, to } while one Send box is open
   const sendNow = async (text) => {
     const { phones, emails } = readRecipients(send.to);
     const what = [phones.length && `${phones.length} text${phones.length > 1 ? "s" : ""}`, emails.length && `${emails.length} email${emails.length > 1 ? "s" : ""}`].filter(Boolean).join(" and ");
@@ -63,6 +63,31 @@ export default function Teams() {
     } catch (e) { toast.error(e.message); }
     setBusy(false);
   };
+
+  // Send, WhatsApp and Copy message for one link (the main page or a team)
+  const shareTools = (id, link) => {
+    const text = shareText(message, link);
+    const found = send?.id === id ? readRecipients(send.to) : null;
+    return (
+      <>
+        <div className="w-full flex gap-1 flex-wrap justify-end">
+          <Button size="sm" className="bg-brand hover:bg-brand/90" onClick={() => setSend(found ? null : { id, to: "" })}>Send</Button>
+          <Button size="sm" variant="outline" asChild><a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a></Button>
+          <Button size="sm" variant="outline" onClick={() => copy(text, "Message copied")}>Copy message</Button>
+        </div>
+        {found && (
+          <div className="w-full space-y-2">
+            <Label htmlFor={`send-${id}`}>Cell numbers and emails, one per line</Label>
+            <textarea id={`send-${id}`} autoFocus className={selectCls + " w-full h-28 py-2"} value={send.to} onChange={(e) => setSend({ id, to: e.target.value })} />
+            <p className="text-xs text-brand/60">{found.phones.length} numbers, {found.emails.length} emails. Each person gets it separately. Texts go from your Connext number.</p>
+            {found.skipped.length > 0 && <p className="text-xs text-red-600">Not a number or email, will be skipped: {found.skipped.join(", ")}</p>}
+            <Button size="sm" className="bg-brand hover:bg-brand/90" disabled={busy || (!found.phones.length && !found.emails.length)} onClick={() => sendNow(text)}>{busy ? "Sending..." : "Send now"}</Button>
+          </div>
+        )}
+      </>
+    );
+  };
+  const mainLink = `${window.location.origin}/`;
 
   const photo = async (file) => {
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast.error("Choose a JPG, PNG or WebP photo.");
@@ -106,8 +131,18 @@ export default function Teams() {
           <CardContent className="p-3 space-y-2">
             <Label htmlFor="share-message">Message to share</Label>
             <textarea id="share-message" className={selectCls + " w-full h-40 py-2"} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={1500} />
-            <p className="text-xs text-brand/60">Send, WhatsApp and Copy message use this. {"{link}"} becomes each team's own link.</p>
+            <p className="text-xs text-brand/60">Send, WhatsApp and Copy message use this. {"{link}"} becomes the link you're sharing.</p>
             <Button size="sm" variant="outline" onClick={saveMessage} disabled={message.trim() === shareMessage(org)}>Save message</Button>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-3 flex items-center gap-3 flex-wrap">
+            <div className="flex-1 min-w-[180px]">
+              <p className="font-semibold text-brand">Main page</p>
+              <p className="text-sm text-brand/70 break-all">{mainLink}</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => copy(mainLink, "Main link copied")}>Copy link</Button>
+            {shareTools("main", mainLink)}
           </CardContent>
         </Card>
         {isLoading && <Loader2 className="w-6 h-6 animate-spin text-brand" />}
@@ -116,7 +151,6 @@ export default function Teams() {
           const r = raised(x.id);
           const campaign = campaigns.find((c) => c.id === x.campaign_id);
           const link = `${window.location.origin}/team/${teamRef(x, teams)}`;
-          const text = shareText(message, link);
           return (
             <Card key={x.id} className={x.is_active ? "" : "opacity-50"}>
               <CardContent className="p-3 flex items-center gap-3 flex-wrap">
@@ -133,23 +167,7 @@ export default function Teams() {
                   <Button size="sm" variant="outline" onClick={() => setT({ ...x, campaign_id: x.campaign_id || "" })}><Pencil className="w-3.5 h-3.5" /></Button>
                   <Button size="sm" variant="ghost" className="text-red-600" onClick={() => remove(x)}><Trash2 className="w-3.5 h-3.5" /></Button>
                 </div>
-                <div className="w-full flex gap-1 flex-wrap justify-end">
-                  <Button size="sm" className="bg-brand hover:bg-brand/90" onClick={() => setSend(send?.id === x.id ? null : { id: x.id, to: "" })}>Send</Button>
-                  <Button size="sm" variant="outline" asChild><a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a></Button>
-                  <Button size="sm" variant="outline" onClick={() => copy(text, "Message copied")}>Copy message</Button>
-                </div>
-                {send?.id === x.id && (() => {
-                  const found = readRecipients(send.to);
-                  return (
-                    <div className="w-full space-y-2">
-                      <Label htmlFor={`send-${x.id}`}>Cell numbers and emails, one per line</Label>
-                      <textarea id={`send-${x.id}`} autoFocus className={selectCls + " w-full h-28 py-2"} value={send.to} onChange={(e) => setSend({ id: x.id, to: e.target.value })} />
-                      <p className="text-xs text-brand/60">{found.phones.length} numbers, {found.emails.length} emails. Each person gets it separately. Texts go from your Connext number.</p>
-                      {found.skipped.length > 0 && <p className="text-xs text-red-600">Not a number or email, will be skipped: {found.skipped.join(", ")}</p>}
-                      <Button size="sm" className="bg-brand hover:bg-brand/90" disabled={busy || (!found.phones.length && !found.emails.length)} onClick={() => sendNow(text)}>{busy ? "Sending..." : "Send now"}</Button>
-                    </div>
-                  );
-                })()}
+                {shareTools(x.id, link)}
               </CardContent>
             </Card>
           );
