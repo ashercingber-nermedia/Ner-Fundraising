@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { teamRef } from "@/lib/team";
 import Story from "@/components/Story";
+import OrgHero from "@/components/OrgHero";
 import { Link, useLocation, useParams } from "react-router-dom";
 import confetti from "canvas-confetti";
 import { QRCodeSVG } from "qrcode.react";
 import { ArrowLeft, ArrowRight, HandHeart, Link2, Maximize, Minimize, Receipt, ShieldCheck, Trophy } from "lucide-react";
-import SiteLayout, { OrgMark, Progress, shortAddress, stockImage, typeTag } from "@/components/SiteLayout";
+import SiteLayout, { OrgMark, Progress, stockImage, typeTag } from "@/components/SiteLayout";
 import CombinedTotal, { useCombined } from "@/components/CombinedTotal";
 import { WholeDonors, WholeTotal, useWhole } from "@/components/WholeCampaign";
 import NerBadge from "@/components/NerBadge";
@@ -53,40 +54,12 @@ export function OrgHome() {
   if (isLoading) return <Spinner />;
   const active = [...listed].sort((a, b) => (a.is_closed ? 1 : 0) - (b.is_closed ? 1 : 0) || (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0));
   const cards = combined ? active.filter((c) => !combined.stages.some((x) => x.c.id === c.id)) : active;
-  const hero = org.theme?.hero_image || "/stock/sanctuary.jpg";
-  const city = shortAddress(org.address);
-  const words = org.name.trim().split(/\s+/);
-  const long = org.name.length > 22;
-  const marble = org.theme?.layout === "marble";
-  const phoneSafe = (text) => text.split(/(\(?\d{3}\)?[ -.]?\d{3}-\d{4})/).map((part, k) => (k % 2 ? <span key={k} style={{ whiteSpace: "nowrap" }}>{part}</span> : part));
   return (
     <SiteLayout>
-      <section className={`org-hero${marble ? " marble" : ""}`}>
-        {!marble && <img className="hero-image" src={hero} alt="" />}
-        {!marble && <div className="hero-shade" />}
-        <div className="wrap hero-inner">
-          <div className="hero-copy">
-            {marble ? (
-              <>
-                {org.theme?.hebrew_name && <div className="hero-hebrew" dir="rtl" lang="he">{org.theme.hebrew_name}</div>}
-                {org.theme?.story_pages && !org.theme?.hero_title ? <h1 className="sr-only">{org.name}</h1> : <h1>{org.theme?.hero_title || org.name}</h1>}
-                <div className="hero-rule" />
-                {org.about_text && <Story text={org.about_text} id="hero-story" />}
-              </>
-            ) : (
-              <>
-                {city && <div className="eyebrow">{city}</div>}
-                <h1 className={long ? "long" : ""}>{words.slice(0, -1).join(" ")}{words.length > 1 && <br />}{words[words.length - 1]}<span>.</span></h1>
-                <p>{org.about_text || `Support ${org.name}. Every gift makes a difference.`}</p>
-              </>
-            )}
-            <div className="hero-actions">
-              {defaultCampaign && !onArchive && <Link to={`/c/${defaultCampaign.slug}/donate`} className="ner-btn gold">{actionLabel(defaultCampaign)} <ArrowRight size={17} /></Link>}
-              {(combined ? cards.length > 0 : active.length > 1) && <a href="#campaigns" className="ner-btn ghost">All campaigns</a>}
-            </div>
-          </div>
-        </div>
-      </section>
+      <OrgHero org={org}>
+        {defaultCampaign && !onArchive && <Link to={`/c/${defaultCampaign.slug}/donate`} className="ner-btn gold">{actionLabel(defaultCampaign)} <ArrowRight size={17} /></Link>}
+        {(combined ? cards.length > 0 : active.length > 1) && <a href="#campaigns" className="ner-btn ghost">All campaigns</a>}
+      </OrgHero>
       <div className="trust-strip">
         <div className="wrap trust-inner">
           <div><ShieldCheck size={21} /> Secure card payments</div>

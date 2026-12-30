@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 const OrgContext = createContext(null);
 export const useOrg = () => useContext(OrgContext);
 
-function hexToRgb(hex, fallback) {
+export function hexToRgb(hex, fallback) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
   if (!m) return fallback;
   const n = parseInt(m[1], 16);
