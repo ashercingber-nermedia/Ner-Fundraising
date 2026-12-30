@@ -41,6 +41,7 @@ export default function Teams() {
   const reload = () => { qc.invalidateQueries({ queryKey: ["teams"] }); qc.invalidateQueries({ queryKey: ["feed"] }); };
   const raised = (id) => donations.filter((d) => d.team_id === id && (d.status === "completed" || d.status === "pledged") && !d.is_recurring_renewal).reduce((n, d) => n + Number(d.amount), 0);
   const regular = campaigns.filter((c) => c.type === "regular");
+  const mainLink = `${window.location.origin}/`;
 
   const saveMessage = async () => {
     const { error } = await supabase.from("organizations").update({ theme: { ...(org.theme || {}), share_message: message.trim() } }).eq("id", org.id);
