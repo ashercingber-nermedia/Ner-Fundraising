@@ -196,7 +196,70 @@ export function Dashboard() {
           <p className="text-xs text-brand/50 mt-3">Card and Donors Fund payments: use the “Card reader” button on a campaign above. Membership payments by cash: use the Members tab.</p>
         </CardContent>
       </Card>
+
+      {paymentsReady(org) && cashCampaigns.length > 0 && <MonthlyCard campaigns={cashCampaigns} supportId={org.archive?.support} />}
     </div>
+  );
+}
+
+// Monthly card gift, set up by an admin only. The public donation pages are not affected.
+function MonthlyCard({ campaigns, supportId }) {
+  const blank = { campaign_id: "", donor_name: "", email: "", phone: "", amount: "", months: "12", first_charge: "" };
+  const [f, setF] = useState(blank);
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const fallback = campaigns.find((c) => c.id === supportId) || campaigns.find((c) => c.is_default) || campaigns[0];
+  const today = new Date().toLocaleDateString("en-CA");
+
+  const go = async (e) => {
+    e.preventDefault();
+    const copy = e.nativeEvent.submitter?.value === "copy";
+    const tab = copy ? null : window.open("", "_blank"); // opened right away so it isn't blocked as a pop-up
+    setBusy(true);
+    try {
+      const c = campaigns.find((x) => x.id === f.campaign_id) || fallback;
+      const later = f.first_charge > today;
+      const back = `${window.location.origin}/thank-you?c=${c?.slug}`;
+      let url;
+      if (later) ({ url } = await api("monthly_link", { ...f, campaign_id: c?.id, success_url: back }, "monthly-card"));
+      else {
+        // Starting today is the same as a monthly gift on the donate page.
+        const d = await api("start_donation", { campaign_id: c?.id, donor_name: f.donor_name, email: f.email, phone: f.phone, amount: f.amount, frequency: "month", count: f.months });
+        ({ url } = await api("pay", { donation_id: d.donation_id, method: "card", success_url: back, cancel_url: `${window.location.origin}/` }));
+      }
+      if (copy) {
+        await navigator.clipboard.writeText(url).then(() => toast.success("Link copied. It works for 24 hours."), () => window.prompt("Copy this link (works for 24 hours):", url));
+      } else if (tab) tab.location.href = url;
+      else window.location.href = url;
+      setF(blank);
+    } catch (err) { tab?.close(); toast.error(err.message); }
+    setBusy(false);
+  };
+
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-brand text-lg">Set up a monthly card donation</CardTitle></CardHeader>
+      <CardContent>
+        <form onSubmit={go} className="grid md:grid-cols-4 gap-3 items-end">
+          <div><Label>Campaign</Label>
+            <select className={selectCls + " w-full"} value={f.campaign_id} onChange={(e) => set("campaign_id", e.target.value)}>
+              <option value="">{fallback?.name}</option>
+              {campaigns.filter((c) => c.id !== fallback?.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select></div>
+          <div><Label>Donor name</Label><Input required value={f.donor_name} onChange={(e) => set("donor_name", e.target.value)} /></div>
+          <div><Label>Amount per month</Label><Input required type="number" min="1" step="0.01" value={f.amount} onChange={(e) => set("amount", e.target.value)} /></div>
+          <div><Label>How many months</Label><Input required type="number" min="2" max="120" value={f.months} onChange={(e) => set("months", e.target.value)} /></div>
+          <div><Label>First charge date (blank = today)</Label><Input type="date" min={today} value={f.first_charge} onChange={(e) => set("first_charge", e.target.value)} /></div>
+          <div><Label>Email (gets receipts)</Label><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></div>
+          <div><Label>Phone</Label><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} /></div>
+          <div className="flex gap-2 flex-wrap">
+            <Button type="submit" value="now" disabled={busy} className="bg-brand hover:bg-brand/90">{busy ? "Working..." : "Enter card"}</Button>
+            <Button type="submit" value="copy" variant="outline" disabled={busy}>Copy link</Button>
+          </div>
+        </form>
+        <p className="text-xs text-brand/50 mt-3">Charges repeat on the same day each month. With a later date, the card is saved now and nothing is charged until then.</p>
+      </CardContent>
+    </Card>
   );
 }
 
