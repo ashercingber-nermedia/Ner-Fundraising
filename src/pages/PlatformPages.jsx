@@ -13,6 +13,25 @@ import { api, money, supabase } from "@/lib/supabase";
 
 const NAVY = "#1a2d5a";
 
+// Emails Ner Media when someone opens a fundraising site (same Web3Forms inbox as screen requests).
+// The access key is meant to be public. A failure here never blocks the signup.
+function emailNewSignup(name, site, email) {
+  fetch("https://api.web3forms.com/submit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      access_key: "9347948c-107c-4771-9dd4-98164a3ba058",
+      subject: `New fundraising site: ${name}`,
+      from_name: "Ner Media fundraising",
+      replyto: email,
+      Organization: name,
+      "Site address": site.url,
+      "Account email": email,
+    }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 // ───────────── Signup: "Get a free fundraising website" ─────────────
 export function StartPage() {
   const [name, setName] = useState("");
@@ -47,6 +66,7 @@ export function StartPage() {
         const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: r.redirect } });
         if (error) throw error;
       }
+      emailNewSignup(name, r, email);
       setDone(r);
     } catch (err) { setError(err.message); }
     setBusy(false);
