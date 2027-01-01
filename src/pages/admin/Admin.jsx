@@ -120,10 +120,75 @@ export function Dashboard() {
   return (
     <div className="space-y-6">
       {needsSetup && (
-        <Link to="/admin/setup" className="block rounded-xl border-2 border-gold bg-white p-4 text-brand hover:bg-gold/10">
+        <Link to="/admin/setup" className="block rounded-xl border-2 border-gold bg-white px-4 py-2 text-sm text-brand hover:bg-gold/10">
           <strong>Finish setting up your site.</strong> {paymentsReady(org) ? "Add your logo and photos." : "Connect card payments so your site can take donations."} →
         </Link>
       )}
+      {/* Recording a donation comes first; totals sit beside it, open pledges at the bottom. */}
+      <div className="grid gap-4 items-start md:grid-cols-[minmax(0,1fr)_260px] md:grid-rows-[auto_1fr]">
+        <Card className="md:col-start-1 md:row-start-1">
+          <CardHeader><CardTitle className="text-brand text-lg">Record a cash or check donation</CardTitle></CardHeader>
+          <CardContent>
+            <form onSubmit={recordCash} className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
+              <div><Label>Campaign</Label>
+                <select className={selectCls + " w-full"} value={f.campaign_id} onChange={(e) => set("campaign_id", e.target.value)}>
+                  <option value="">Home page campaign</option>
+                  {cashCampaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select></div>
+              <div><Label>Donor name</Label><Input required value={f.donor_name} onChange={(e) => set("donor_name", e.target.value)} /></div>
+              <div><Label>Name to show (optional)</Label><Input value={f.display_name} onChange={(e) => set("display_name", e.target.value)} /></div>
+              <div><Label>Amount {parseInt(f.months) > 1 ? "per month" : ""}</Label><Input required type="number" min="1" step="0.01" value={f.amount} onChange={(e) => set("amount", e.target.value)} /></div>
+              <div><Label>Phone</Label><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} /></div>
+              <div><Label>Email (gets a receipt)</Label><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></div>
+              <div><Label>Months (blank = one time)</Label><Input type="number" min="2" value={f.months} onChange={(e) => set("months", e.target.value)} /></div>
+              <div><Label>Sponsorship</Label>
+                <select className={selectCls + " w-full"} value={f.parnas_type} onChange={(e) => {
+                  const l = levels.find((x) => x.key === e.target.value);
+                  setF((x) => ({ ...x, parnas_type: e.target.value, ...(l ? { amount: String(l.amount), months: "" } : {}) }));
+                }}>
+                  <option value="none">None</option>
+                  {levels.map((l) => <option key={l.key} value={l.key}>{l.label} ({money(l.amount)})</option>)}
+                </select></div>
+              {formTeams.length > 0 && <div><Label>Team</Label>
+                <select className={selectCls + " w-full"} value={f.team_id} onChange={(e) => set("team_id", e.target.value)}>
+                  <option value="">No team</option>
+                  {formTeams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select></div>}
+              {f.parnas_type !== "none" && <>
+                <div className="sm:col-span-2"><Label>Sponsored by</Label><Input value={f.parnas_sponsor} onChange={(e) => set("parnas_sponsor", e.target.value)} /></div>
+                <div className="sm:col-span-2"><Label>Dedication message</Label><Input value={f.parnas_message} onChange={(e) => set("parnas_message", e.target.value)} /></div>
+              </>}
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.is_anonymous} onChange={(e) => set("is_anonymous", e.target.checked)} />Anonymous</label>
+              <label className="flex items-center gap-2 text-sm" title="Promised but the money isn't in yet. It counts on the site; no receipt goes out until you mark money in."><input type="checkbox" checked={f.pledged} onChange={(e) => set("pledged", e.target.checked)} />Pledge, money not in yet</label>
+              <Button type="submit" disabled={saving} className="bg-brand hover:bg-brand/90">{saving ? "Saving..." : f.pledged ? "Record pledge" : "Record donation"}</Button>
+            </form>
+            <p className="text-xs text-brand/50 mt-3">Card and Donors Fund payments: use the “Card reader” link in a campaign’s box. Membership payments by cash: use the Members tab.</p>
+          </CardContent>
+        </Card>
+        <div className="space-y-2 md:col-start-2 md:row-start-1 md:row-span-2">
+          {campaigns.map((c) => {
+            const raised = raisedFor(c, donations), goal = Number(c.goal_amount), pledged = pledgedFor(c, donations);
+            return (
+              <Card key={c.id} className={c.is_active ? "" : "opacity-50"}>
+                <CardContent className="p-3 space-y-1">
+                  <p className="text-sm font-semibold text-brand leading-snug">{c.name}</p>
+                  <p className="text-xs text-brand/60">{typeName[c.type]}{c.is_default ? " · home page" : ""}</p>
+                  <p className="text-lg text-brand">{money(raised)} <span className="text-xs text-brand/50">{goal > 0 ? `of ${money(goal)}` : ""}</span></p>
+                  {goal > 0 && <div className="h-1.5 bg-brand/10 rounded-full overflow-hidden"><div className="h-full bg-gold" style={{ width: `${Math.min((raised / goal) * 100, 100)}%` }} /></div>}
+                  {pledged > 0 && <Link to="/admin/donations?status=pledged" className="block text-xs text-amber-700 underline">{money(pledged)} of it pledged, not in yet</Link>}
+                  <div className="flex gap-x-3 gap-y-1 pt-1 flex-wrap text-xs font-medium text-brand">
+                    <Link to={`/c/${c.slug}`} target="_blank" className="inline-flex items-center gap-1 py-1 hover:underline"><Monitor className="w-3.5 h-3.5" />Screen</Link>
+                    <Link to={`/kiosk?c=${c.slug}`} target="_blank" className="inline-flex items-center gap-1 py-1 hover:underline"><Tablet className="w-3.5 h-3.5" />Card reader</Link>
+                    <Link to={`/c/${c.slug}/donate`} target="_blank" className="py-1 hover:underline">Donate page</Link>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+        {paymentsReady(org) && cashCampaigns.length > 0 && <MonthlyCard campaigns={cashCampaigns} supportId={org.archive?.support} />}
+      </div>
+
       {(() => {
         const open = donations.filter(isPledged);
         if (!open.length) return null;
@@ -133,71 +198,6 @@ export function Dashboard() {
           </Link>
         );
       })()}
-      <div className="grid md:grid-cols-3 gap-4">
-        {campaigns.map((c) => {
-          const raised = raisedFor(c, donations), goal = Number(c.goal_amount);
-          return (
-            <Card key={c.id} className={c.is_active ? "" : "opacity-50"}>
-              <CardContent className="p-4 space-y-2">
-                <div className="flex justify-between items-start gap-2">
-                  <p className="font-semibold text-brand">{c.name}</p>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-gold/20 text-brand whitespace-nowrap">{typeName[c.type]}{c.is_default ? " · home page" : ""}</span>
-                </div>
-                <p className="text-2xl font-light text-brand">{money(raised)} <span className="text-sm text-brand/50">{goal > 0 ? `of ${money(goal)}` : ""}</span></p>
-                {(() => { const p = pledgedFor(c, donations); return p > 0 ? <Link to="/admin/donations?status=pledged" className="block text-xs text-amber-700 underline">{money(p)} of it pledged, not in yet</Link> : null; })()}
-                {goal > 0 && <div className="h-2 bg-brand/10 rounded-full overflow-hidden"><div className="h-full bg-gold" style={{ width: `${Math.min((raised / goal) * 100, 100)}%` }} /></div>}
-                <div className="flex gap-2 pt-1 flex-wrap">
-                  <Link to={`/c/${c.slug}`} target="_blank"><Button size="sm" variant="outline"><Monitor className="w-3.5 h-3.5 mr-1" />Screen</Button></Link>
-                  <Link to={`/kiosk?c=${c.slug}`} target="_blank"><Button size="sm" variant="outline"><Tablet className="w-3.5 h-3.5 mr-1" />Card reader</Button></Link>
-                  <Link to={`/c/${c.slug}/donate`} target="_blank"><Button size="sm" variant="outline">Donate page</Button></Link>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-
-      <Card>
-        <CardHeader><CardTitle className="text-brand text-lg">Record a cash or check donation</CardTitle></CardHeader>
-        <CardContent>
-          <form onSubmit={recordCash} className="grid md:grid-cols-4 gap-3 items-end">
-            <div><Label>Campaign</Label>
-              <select className={selectCls + " w-full"} value={f.campaign_id} onChange={(e) => set("campaign_id", e.target.value)}>
-                <option value="">Home page campaign</option>
-                {cashCampaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select></div>
-            <div><Label>Donor name</Label><Input required value={f.donor_name} onChange={(e) => set("donor_name", e.target.value)} /></div>
-            <div><Label>Name to show (optional)</Label><Input value={f.display_name} onChange={(e) => set("display_name", e.target.value)} /></div>
-            <div><Label>Amount {parseInt(f.months) > 1 ? "per month" : ""}</Label><Input required type="number" min="1" step="0.01" value={f.amount} onChange={(e) => set("amount", e.target.value)} /></div>
-            <div><Label>Phone</Label><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} /></div>
-            <div><Label>Email (gets a receipt)</Label><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></div>
-            <div><Label>Months (blank = one time)</Label><Input type="number" min="2" value={f.months} onChange={(e) => set("months", e.target.value)} /></div>
-            <div><Label>Sponsorship</Label>
-              <select className={selectCls + " w-full"} value={f.parnas_type} onChange={(e) => {
-                const l = levels.find((x) => x.key === e.target.value);
-                setF((x) => ({ ...x, parnas_type: e.target.value, ...(l ? { amount: String(l.amount), months: "" } : {}) }));
-              }}>
-                <option value="none">None</option>
-                {levels.map((l) => <option key={l.key} value={l.key}>{l.label} ({money(l.amount)})</option>)}
-              </select></div>
-            {formTeams.length > 0 && <div><Label>Team</Label>
-              <select className={selectCls + " w-full"} value={f.team_id} onChange={(e) => set("team_id", e.target.value)}>
-                <option value="">No team</option>
-                {formTeams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select></div>}
-            {f.parnas_type !== "none" && <>
-              <div className="md:col-span-2"><Label>Sponsored by</Label><Input value={f.parnas_sponsor} onChange={(e) => set("parnas_sponsor", e.target.value)} /></div>
-              <div className="md:col-span-2"><Label>Dedication message</Label><Input value={f.parnas_message} onChange={(e) => set("parnas_message", e.target.value)} /></div>
-            </>}
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.is_anonymous} onChange={(e) => set("is_anonymous", e.target.checked)} />Anonymous</label>
-            <label className="flex items-center gap-2 text-sm" title="Promised but the money isn't in yet. It counts on the site; no receipt goes out until you mark money in."><input type="checkbox" checked={f.pledged} onChange={(e) => set("pledged", e.target.checked)} />Pledge, money not in yet</label>
-            <Button type="submit" disabled={saving} className="bg-brand hover:bg-brand/90">{saving ? "Saving..." : f.pledged ? "Record pledge" : "Record donation"}</Button>
-          </form>
-          <p className="text-xs text-brand/50 mt-3">Card and Donors Fund payments: use the “Card reader” button on a campaign above. Membership payments by cash: use the Members tab.</p>
-        </CardContent>
-      </Card>
-
-      {paymentsReady(org) && cashCampaigns.length > 0 && <MonthlyCard campaigns={cashCampaigns} supportId={org.archive?.support} />}
     </div>
   );
 }
@@ -237,10 +237,10 @@ function MonthlyCard({ campaigns, supportId }) {
   };
 
   return (
-    <Card>
+    <Card className="md:col-start-1 md:row-start-2">
       <CardHeader><CardTitle className="text-brand text-lg">Set up a monthly card donation</CardTitle></CardHeader>
       <CardContent>
-        <form onSubmit={go} className="grid md:grid-cols-4 gap-3 items-end">
+        <form onSubmit={go} className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
           <div><Label>Campaign</Label>
             <select className={selectCls + " w-full"} value={f.campaign_id} onChange={(e) => set("campaign_id", e.target.value)}>
               <option value="">{fallback?.name}</option>
