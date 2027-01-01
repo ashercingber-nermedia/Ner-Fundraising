@@ -116,12 +116,12 @@ export function Dashboard() {
     qc.invalidateQueries({ queryKey: ["feed"] });
   };
 
-  const needsSetup = !org.logo_url || !paymentsReady(org);
+  const needsSetup = !paymentsReady(org); // a missing logo alone is not worth a banner
   return (
     <div className="space-y-6">
       {needsSetup && (
         <Link to="/admin/setup" className="block rounded-xl border-2 border-gold bg-white px-4 py-2 text-sm text-brand hover:bg-gold/10">
-          <strong>Finish setting up your site.</strong> {paymentsReady(org) ? "Add your logo and photos." : "Connect card payments so your site can take donations."} →
+          <strong>Finish setting up your site.</strong> Connect card payments so your site can take donations. →
         </Link>
       )}
       {/* Recording a donation comes first; totals sit beside it, open pledges at the bottom. */}
