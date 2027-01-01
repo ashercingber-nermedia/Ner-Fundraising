@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import LivePreview from "./LivePreview";
+import CustomDesignRequest from "./CustomDesignRequest";
 
 export const STYLES = [
   { name: "Navy and gold", brand: "#0f172a", accent: "#c5a059", canvas: "#f8f5f0", layout: "photo" },
@@ -50,10 +51,7 @@ export default function LookEditor({ org, o, setO, c, setC, upload, onSave, busy
   return (
     <div className="grid lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] gap-6 items-start">
       <div className="space-y-5 min-w-0">
-        <p className="rounded-lg bg-brand/5 px-3 py-2 text-sm text-brand">
-          Want it designed for you? Custom setup is $500. Email{" "}
-          <a href="mailto:design@nermediagroup.com?subject=Custom%20setup" className="underline font-medium break-all">design@nermediagroup.com</a>
-        </p>
+        <CustomDesignRequest org={org} />
 
         <div>
           <Heading>Pick a style</Heading>

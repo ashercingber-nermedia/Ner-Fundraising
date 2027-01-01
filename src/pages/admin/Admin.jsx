@@ -121,7 +121,7 @@ export function Dashboard() {
     <div className="space-y-6">
       {needsSetup && (
         <Link to="/admin/setup" className="block rounded-xl border-2 border-gold bg-white p-4 text-brand hover:bg-gold/10">
-          <strong>Finish setting up your site.</strong> {paymentsReady(org) ? "Add your logo and photos." : "Call Ner Media at 732-503-2116 to connect payments so your site can take donations."} →
+          <strong>Finish setting up your site.</strong> {paymentsReady(org) ? "Add your logo and photos." : "Connect card payments so your site can take donations."} →
         </Link>
       )}
       {(() => {

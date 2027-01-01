@@ -100,7 +100,7 @@ export default function Setup() {
         <h2 className="text-2xl font-semibold text-brand">Set up {org.name}</h2>
         <p className="text-brand/70">{doneCount} of 3 steps done. Your site is live at{" "}
           <a href={site} target="_blank" rel="noreferrer" className="underline">{site.replace(/^https?:\/\//, "")}</a>
-          {steps.stripe ? "." : ". It starts taking donations once payments are connected: call Ner Media at 732-503-2116."}</p>
+          {steps.stripe ? "." : ". It starts taking donations once you connect card payments in step 3 below."}</p>
         <div className="h-2 bg-brand/10 rounded-full mt-3 overflow-hidden"><div className="h-full bg-gold transition-all" style={{ width: `${(doneCount * 100) / 3}%` }} /></div>
       </div>
 
