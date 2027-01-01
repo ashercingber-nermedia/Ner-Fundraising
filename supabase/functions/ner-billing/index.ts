@@ -40,20 +40,23 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const money = (c: number) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
 const code = (i: { number: number }) => `NM-${i.number}`;
 
-async function email(to: string, subject: string, html: string) {
-  const key = Deno.env.get("RESEND_API_KEY"), from = Deno.env.get("RECEIPT_FROM_EMAIL");
-  if (!key || !from) throw new Bad("Email sending is not set up", 500);
+// Invoices and payments come from billing@, installs and Wi-Fi from service@. Both forward to the owner.
+const BILLING = "billing@nermediagroup.com", SERVICE = "service@nermediagroup.com";
+
+async function email(to: string, subject: string, html: string, from = BILLING) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key) throw new Bad("Email sending is not set up", 500);
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: `Ner Media <${from}>`, reply_to: "info@nermediagroup.com", to: [to], subject, html }),
+    body: JSON.stringify({ from: `Ner Media <${from}>`, reply_to: from, to: [to], subject, html }),
     signal: AbortSignal.timeout(15000),
   });
   if (!r.ok) { console.error(await r.text()); throw new Bad("The email didn't send", 502); }
 }
 const button = (href: string, label: string) =>
   `<p><a href="${href}" style="display:inline-block;background:#1a2d5a;color:#fff;padding:12px 26px;text-decoration:none;font-weight:bold">${label}</a></p>`;
-const notify = (subject: string, html: string) => email(ZELLE_TO, subject, html).catch((e) => console.error(e.message));
+const notify = (subject: string, html: string, from = BILLING) => email(ZELLE_TO, subject, html, from).catch((e) => console.error(e.message));
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", {
   timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
@@ -70,7 +73,7 @@ async function remindWifi() {
   for (const w of rows) {
     await notify(`No Wi-Fi code yet: ${w.shul_name}`,
       `<p>The install for ${esc(w.shul_name)} is ${when(w.install_at)} and they haven't sent the Wi-Fi code.</p>` +
-      `<p>Their link: ${SITE}/wifi/${w.token}</p>`);
+      `<p>Their link: ${SITE}/wifi/${w.token}</p>`, SERVICE);
   }
 }
 
@@ -149,7 +152,7 @@ const open: Record<string, (b: any) => Promise<unknown>> = {
     const wifi_name = str(b.wifi_name, 100), wifi_password = String(b.wifi_password ?? "").slice(0, 100);
     if (!wifi_name) throw new Bad("Please enter the Wi-Fi name");
     await run(db.from("ner_wifi").update({ wifi_name, wifi_password, notes: str(b.notes, 1000), submitted_at: new Date().toISOString() }).eq("id", w.id));
-    await notify(`Wi-Fi details received: ${w.shul_name}`, `<p>${esc(w.shul_name)} sent their Wi-Fi details. See them in the <a href="${SITE}/admin?tab=billing">Billing tab</a>.</p>`);
+    await notify(`Wi-Fi details received: ${w.shul_name}`, `<p>${esc(w.shul_name)} sent their Wi-Fi details. See them in the <a href="${SITE}/admin?tab=billing">Billing tab</a>.</p>`, SERVICE);
     return { ok: true };
   },
 };
@@ -283,7 +286,7 @@ const staff: Record<string, (b: any) => Promise<unknown>> = {
     await email(w.email, "Your Wi-Fi details for your Ner screen",
       `<p>Hi,</p><p>So we can set up the screen for ${esc(w.shul_name)}, please enter your Wi-Fi name and password here:</p>` +
       (w.install_at ? `<p><b>Installation: ${when(w.install_at)}.</b> Please send the details before then.</p>` : "") +
-      button(`${SITE}/wifi/${w.token}`, "Enter Wi-Fi details") + `<p>Ner Media · 732-503-2116</p>`);
+      button(`${SITE}/wifi/${w.token}`, "Enter Wi-Fi details") + `<p>Ner Media · 732-503-2116</p>`, SERVICE);
     return { ok: true };
   },
   async assign_zelle(b) {
