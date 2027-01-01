@@ -60,3 +60,15 @@ alter table public.ner_wifi enable row level security;
 alter table public.ner_zelle enable row level security;
 alter table public.ner_billing_secret enable row level security;
 revoke all on public.ner_invoices, public.ner_expenses, public.ner_wifi, public.ner_zelle, public.ner_billing_secret from anon, authenticated;
+
+-- Install date on Wi-Fi requests, and an hourly check (reminders, unfinished card payments).
+alter table public.ner_wifi add column install_at timestamptz, add column reminded_at timestamptz;
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.schedule('ner-billing-hourly', '7 * * * *', $$
+  select net.http_post(
+    url := 'https://ahtaiifvnplcarbewjve.supabase.co/functions/v1/ner-billing',
+    headers := '{"Content-Type":"application/json"}'::jsonb,
+    body := jsonb_build_object('action', 'zelle', 'secret', secret, 'payments', '[]'::jsonb))
+  from public.ner_billing_secret where id = 1
+$$);

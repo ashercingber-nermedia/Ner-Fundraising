@@ -3,9 +3,8 @@
 // Card payments go to Ner Media's own Stripe account, with no fee added for the customer.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Stripe from "npm:stripe@17.5.0";
+import { SCREENS_KEY, SCREENS_URL } from "./screens.ts";
 
-const SCREENS_URL = "https://bhzcxtujfanyabwaibsl.supabase.co";
-const SCREENS_KEY = "sb_publishable_Li6Uh2BvllXNdHGgwlLupQ_yIXCLEow"; // public key
 const SITE = "https://nermediagroup.com";
 const ZELLE_TO = "ashercingber@gmail.com";
 
@@ -55,6 +54,25 @@ async function email(to: string, subject: string, html: string) {
 const button = (href: string, label: string) =>
   `<p><a href="${href}" style="display:inline-block;background:#1a2d5a;color:#fff;padding:12px 26px;text-decoration:none;font-weight:bold">${label}</a></p>`;
 const notify = (subject: string, html: string) => email(ZELLE_TO, subject, html).catch((e) => console.error(e.message));
+
+const when = (iso: string) => new Date(iso).toLocaleString("en-US", {
+  timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
+});
+const dateOrNull = (v: unknown) => (v && !isNaN(Date.parse(String(v))) ? new Date(String(v)).toISOString() : null);
+
+/** Emails the owner once if an install is within a day and the Wi-Fi code still isn't in. */
+async function remindWifi() {
+  const now = Date.now();
+  const rows = await run(db.from("ner_wifi").update({ reminded_at: new Date().toISOString() })
+    .is("submitted_at", null).is("reminded_at", null)
+    .gt("install_at", new Date(now).toISOString()).lte("install_at", new Date(now + 864e5).toISOString())
+    .select()) as any[];
+  for (const w of rows) {
+    await notify(`No Wi-Fi code yet: ${w.shul_name}`,
+      `<p>The install for ${esc(w.shul_name)} is ${when(w.install_at)} and they haven't sent the Wi-Fi code.</p>` +
+      `<p>Their link: ${SITE}/wifi/${w.token}</p>`);
+  }
+}
 
 async function markPaid(id: string, via: string) {
   // Only the first caller flips it, so the notice goes out once.
@@ -124,7 +142,7 @@ const open: Record<string, (b: any) => Promise<unknown>> = {
   },
   async wifi_view(b) {
     const w = await byToken("ner_wifi", b.token);
-    return { shul_name: w.shul_name, submitted: !!w.submitted_at };
+    return { shul_name: w.shul_name, submitted: !!w.submitted_at, install: w.install_at ? when(w.install_at) : null };
   },
   async wifi_submit(b) {
     const w = await byToken("ner_wifi", b.token);
@@ -142,6 +160,7 @@ const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z]+/).filter((w)
 async function zelle(b: any) {
   const row = await run(db.from("ner_billing_secret").select("secret").eq("id", 1).single()) as any;
   if (str(b.secret, 100) !== row.secret) throw new Bad("Not allowed", 403);
+  await remindWifi();
   let unpaid = await run(db.from("ner_invoices").select("*").eq("status", "unpaid")) as any[];
   // Card payments where the customer closed the page before returning.
   for (const i of unpaid) await checkCard(i);
@@ -252,13 +271,18 @@ const staff: Record<string, (b: any) => Promise<unknown>> = {
   async create_wifi(b) {
     const shul_name = str(b.shul_name);
     if (!shul_name) throw new Bad("Enter the shul's name");
-    return await run(db.from("ner_wifi").insert({ shul_name, email: str(b.email, 320) }).select().single());
+    return await run(db.from("ner_wifi").insert({ shul_name, email: str(b.email, 320), install_at: dateOrNull(b.install_at) }).select().single());
+  },
+  async set_install(b) {
+    await run(db.from("ner_wifi").update({ install_at: dateOrNull(b.install_at), reminded_at: null }).eq("id", str(b.id, 40)));
+    return { ok: true };
   },
   async send_wifi(b) {
     const w = await run(db.from("ner_wifi").select("*").eq("id", str(b.id, 40)).single()) as any;
     if (!w.email) throw new Bad("No email address for this one. Copy the link instead.");
     await email(w.email, "Your Wi-Fi details for your Ner screen",
       `<p>Hi,</p><p>So we can set up the screen for ${esc(w.shul_name)}, please enter your Wi-Fi name and password here:</p>` +
+      (w.install_at ? `<p><b>Installation: ${when(w.install_at)}.</b> Please send the details before then.</p>` : "") +
       button(`${SITE}/wifi/${w.token}`, "Enter Wi-Fi details") + `<p>Ner Media · 732-503-2116</p>`);
     return { ok: true };
   },
